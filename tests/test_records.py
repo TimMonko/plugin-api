@@ -147,3 +147,52 @@ def test_readme_is_rendered_against_the_repository(record):
         record.readme_html
     )
     assert "<script>" not in record.readme_html
+
+
+def test_install_facts():
+    meta = {
+        **MANIFEST["package_metadata"],
+        "provides_extra": ["testing", "All", "pyqt6", "docs"],
+        "requires_dist": [
+            "numpy",
+            'pytest; extra == "testing"',
+            'napari[all]; extra == "all"',
+            'pyqt6; extra == "pyqt6" or extra == "all"',
+        ],
+    }
+    record = records.build_record(
+        {
+            **SUMMARY,
+            "pypi_versions": ["2.0rc1", "1.1", "1.0"],
+            "conda_versions": ["1.0"],
+        },
+        {**MANIFEST, "package_metadata": meta},
+        PYPI,
+        "conda-forge/napari-foo",
+        {"feedstock": {"name": "napari-foo", "maintainers": ["ada"], "teams": []}},
+        as_of=date(2026, 5, 10),
+    )
+    assert record.latest_pypi == "1.1"  # not the release candidate
+    assert record.latest_conda == "1.0"
+    assert record.conda_current is True  # 1.1 is 4 days old: within the grace
+    assert [(e.name, e.requirements) for e in record.extras] == [
+        ("all", ["napari[all]", "pyqt6"]),
+        ("pyqt6", ["pyqt6"]),
+    ]
+    assert record.conda_feedstock == "napari-foo"
+    assert record.conda_maintainers == ["ada"]
+
+
+@pytest.mark.parametrize(
+    ("conda_versions", "as_of", "current"),
+    [
+        (["1.1"], date(2027, 1, 1), True),
+        (["1.0"], date(2026, 5, 30), False),  # 1.1 out for 24 days
+        ([], date(2026, 5, 30), None),  # not on conda-forge
+    ],
+)
+def test_conda_current(conda_versions, as_of, current):
+    record = records.build_record(
+        {**SUMMARY, "conda_versions": conda_versions}, MANIFEST, PYPI, None, as_of=as_of
+    )
+    assert record.conda_current is current

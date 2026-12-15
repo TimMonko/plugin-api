@@ -22,11 +22,14 @@ import logging
 import re
 import string
 from collections.abc import Callable
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 from typing import Literal
 
 from npe2 import PackageMetadata
+from packaging.requirements import InvalidRequirement, Requirement
+from packaging.utils import canonicalize_name
+from packaging.version import InvalidVersion, Version
 from pydantic import BaseModel, Field, ValidationError
 from readme import render_readme
 
@@ -49,6 +52,41 @@ LICENSE_PHRASES = {
     "MIT License": "MIT",
     "Apache License": "Apache-2.0",
 }
+
+
+# Extras for working on a plugin, not for using it: not offered to users.
+DEVELOPMENT_EXTRAS = {
+    "all-dev",
+    "bench",
+    "benchmark",
+    "build",
+    "ci",
+    "coverage",
+    "dev",
+    "develop",
+    "development",
+    "doc",
+    "docs",
+    "documentation",
+    "lint",
+    "linting",
+    "mypy",
+    "pre-commit",
+    "release",
+    "style",
+    "test",
+    "testing",
+    "tests",
+    "typing",
+}
+# A conda-forge release counts as current if PyPI's newer release is younger
+# than this: the bot's version PR needs a few days.
+CONDA_GRACE = timedelta(days=10)
+
+
+class Extra(BaseModel):
+    name: str
+    requirements: list[str] = Field(description="What the extra adds, as declared.")
 
 
 class Link(BaseModel):
@@ -89,6 +127,18 @@ class PluginCard(BaseModel):
     conda_name: str | None = Field(
         description='The conda package as "channel/name", if there is one.'
     )
+    latest_pypi: str | None = Field(
+        description="Newest release on PyPI that isn't a pre-release."
+    )
+    latest_conda: str | None = Field(description="Newest release on conda-forge.")
+    conda_current: bool | None = Field(
+        description="Whether conda-forge has latest_pypi (or PyPI's newer release "
+        "is under 10 days old). None if the plugin isn't on conda-forge."
+    )
+    extras: list[Extra] = Field(
+        description="Optional dependencies a user can install, as plugin[extra]: "
+        "provides-extra without the development ones (tests, docs, dev, ...)."
+    )
 
 
 class PluginRecord(PluginCard):
@@ -103,6 +153,12 @@ class PluginRecord(PluginCard):
     sample_data: list[str] = Field(description="Sample data display names.")
     themes: list[str] = Field(description="Theme labels.")
     categories: list[str] = Field(description="Categories in the npe2 manifest.")
+    conda_feedstock: str | None = Field(
+        description="The conda-forge feedstock that builds the package."
+    )
+    conda_maintainers: list[str] = Field(
+        description="GitHub users in the feedstock's recipe-maintainers."
+    )
     metadata: PackageMetadata | None = Field(
         description="The latest release's core metadata, as npe2 reads it, "
         "without the description."
@@ -189,11 +245,63 @@ def _metadata(name: str, manifest: dict) -> PackageMetadata | None:
         return None
 
 
+def _newest(versions: list[str], stable: bool = False) -> str | None:
+    parsed = []
+    for v in versions:
+        try:
+            parsed.append((Version(v), v))
+        except InvalidVersion:
+            continue
+    if stable:
+        parsed = [(pv, v) for pv, v in parsed if not pv.is_prerelease]
+    return max(parsed)[1] if parsed else None
+
+
+def _conda_current(
+    pypi: dict, latest_pypi: str | None, latest_conda: str | None, as_of: date
+) -> bool | None:
+    if latest_conda is None:
+        return None
+    if latest_pypi is None or Version(latest_conda) >= Version(latest_pypi):
+        return True
+    released = _upload_date(pypi, latest_pypi)
+    return released is not None and as_of - released < CONDA_GRACE
+
+
+def _extras(meta: dict) -> list[Extra]:
+    """User-facing extras and their requirements, from the core metadata."""
+    names = [canonicalize_name(e) for e in meta.get("provides_extra") or []]
+    wanted = [n for n in dict.fromkeys(names) if n not in DEVELOPMENT_EXTRAS]
+    requirements: dict[str, list[str]] = {name: [] for name in wanted}
+    for line in meta.get("requires_dist") or []:
+        try:
+            req = Requirement(line)
+        except InvalidRequirement:
+            continue
+        for name in wanted:
+            if (
+                req.marker
+                and req.marker.evaluate({"extra": name})
+                and not (req.marker.evaluate({"extra": ""}))
+            ):
+                requirements[name].append(str(req).split(";")[0].strip())
+    return [Extra(name=n, requirements=requirements[n]) for n in wanted]
+
+
 def build_record(
-    summary: dict, manifest: dict, pypi: dict, conda_name: str | None
+    summary: dict,
+    manifest: dict,
+    pypi: dict,
+    conda_name: str | None,
+    conda: dict | None = None,
+    as_of: date | None = None,
 ) -> PluginRecord:
     """The record for one plugin, from its extended_summary entry, its npe2
-    manifest, its PyPI JSON and its conda package (any may be empty)."""
+    manifest, its PyPI JSON, its conda package name and conda/<name>.json
+    (any may be empty). as_of is the day judgements like conda_current are
+    made for (today by default)."""
+    conda = conda or {}
+    feedstock = conda.get("feedstock") or {}
     name = summary["normalized_name"]
     info = pypi.get("info") or {}
     meta = manifest.get("package_metadata") or {}
@@ -225,6 +333,9 @@ def build_record(
     )
 
     links = _links(name, info)
+    conda_versions = summary.get("conda_versions") or []
+    latest_pypi = _newest(pypi_versions, stable=True)
+    latest_conda = _newest(conda_versions)
     return PluginRecord(
         name=name,
         display_name=manifest.get("display_name")
@@ -242,8 +353,16 @@ def build_record(
         reads=reads,
         writes=writes,
         pypi_versions=pypi_versions,
-        conda_versions=summary.get("conda_versions") or [],
+        conda_versions=conda_versions,
         conda_name=conda_name,
+        latest_pypi=latest_pypi,
+        latest_conda=latest_conda,
+        conda_current=_conda_current(
+            pypi, latest_pypi, latest_conda, as_of or date.today()
+        ),
+        extras=_extras(meta or info),
+        conda_feedstock=feedstock.get("name"),
+        conda_maintainers=feedstock.get("maintainers") or [],
         requires_python=meta.get("requires_python") or info.get("requires_python"),
         requirements=meta.get("requires_dist") or info.get("requires_dist") or [],
         operating_systems=[
@@ -284,6 +403,7 @@ def build_records(public_dir: Path) -> list[PluginRecord]:
                 _read(public_dir / "manifest" / f"{name}.json"),
                 _read(public_dir / "pypi" / f"{name}.json"),
                 conda.get(name),
+                _read(public_dir / "conda" / f"{name}.json"),
             )
         )
     return sorted(records, key=lambda r: r.name)
