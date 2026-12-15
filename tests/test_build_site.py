@@ -23,7 +23,7 @@ def site(tmp_path):
         "classifiers.json": {},
         "errors.json": {},
         "manifest/napari-foo.json": {"name": "napari-foo"},
-        "pypi/napari-foo.json": ["1.0"],
+        "pypi/napari-foo.json": {"info": {"name": "napari-foo"}, "releases": {}},
         "conda/napari-foo.json": {"name": "napari-foo"},
         "github/Napari_Foo.json": {},
     }
@@ -54,6 +54,10 @@ def site(tmp_path):
         "api/conda/napari-foo",
         "api/shields/napari-foo",
         "api/shields/_unavailable",
+        # one record per plugin
+        "api/v1/plugins.json",
+        "api/v1/plugins/napari-foo.json",
+        "api/v1/schema.json",
         "_headers",
         "index.html",
     ],

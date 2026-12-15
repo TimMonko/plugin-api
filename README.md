@@ -26,6 +26,22 @@ fetches plugin data, commits it to
 Plugin names may be given in any spelling (`Napari_Foo` finds `napari-foo`).
 An unknown plugin is a 404 with a JSON `error`.
 
+## Versions
+
+The routes above have no version in their path; they are v0, kept as they
+are for the clients that use them. `/api/v1/` serves one record per plugin
+with its facts worked out, for napari-hub and the plugin manager alike:
+
+| Endpoint | What |
+|---|---|
+| /api/v1/plugins.json | A card for every plugin: names, versions, PyPI and conda-forge facts, extras |
+| /api/v1/plugins/{name}.json | The full record of one plugin, with its manifest and README |
+| /api/v1/schema.json | JSON Schema of the record |
+
+v1 may still change shape until a released client depends on it. After
+that, a change that breaks clients gets a new version (`/api/v2/`) beside
+it; versions are never redirected to each other.
+
 ## History
 
 This repository continues [napari/npe2api](https://github.com/napari/npe2api),

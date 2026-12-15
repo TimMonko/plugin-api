@@ -1,0 +1,129 @@
+"""Tests for scripts/records.py: the facts worked out for each plugin."""
+
+import json
+import sys
+from datetime import date
+from pathlib import Path
+
+import pytest
+
+# build_site.py imports records the same way, so both share one module.
+sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
+import records  # noqa: E402
+
+SUMMARY = {
+    "normalized_name": "napari-foo",
+    "name": "napari-foo",
+    "version": "1.1",
+    "summary": "Foo for napari",
+    "pypi_versions": ["1.1", "1.0"],
+    "conda_versions": ["1.0"],
+}
+MANIFEST = {
+    "name": "napari-foo",
+    "display_name": "Foo",
+    "categories": ["IO"],
+    "contributions": {
+        "readers": [{"filename_patterns": ["*.foo", "*.bar", "*.foo"]}],
+        "writers": [{"filename_extensions": [".foo"]}],
+        "widgets": [{"display_name": "Foo widget"}],
+        "sample_data": None,
+        "themes": None,
+    },
+    "package_metadata": {
+        "metadata_version": "2.4",
+        "name": "napari-foo",
+        "version": "1.1",
+        "description": "# napari-foo\n\nA long README",
+        "author_email": 'Ada Lovelace <ada@example.org>, "Bob B" <bob@example.org>, '
+        "c@example.org",
+        "classifier": [
+            "Framework :: napari",
+            "Programming Language :: Python :: 3.12",
+            "Programming Language :: Python :: 3.10",
+            "Operating System :: OS Independent",
+        ],
+        "requires_python": ">=3.10",
+        "requires_dist": ["numpy"],
+    },
+}
+PYPI = {
+    "info": {
+        "license": "MIT License\n\nCopyright (c) 2026 ...",
+        "license_expression": None,
+        "project_urls": {
+            "Bug Tracker": "https://github.com/ada/napari-foo/issues",
+            "Documentation": "https://github.com/ada/napari-foo#README.md",
+            "Source Code": "https://github.com/ada/napari-foo.git",
+            "Homepage": "https://foo.example.org",
+        },
+    },
+    "releases": {
+        "1.0": [{"upload_time": "2024-01-02T03:04:05"}],
+        "1.1": [{"upload_time": "2026-05-06T07:08:09"}],
+    },
+}
+
+
+@pytest.fixture
+def record():
+    return records.build_record(SUMMARY, MANIFEST, PYPI, "conda-forge/napari-foo")
+
+
+def test_facts(record):
+    assert record.display_name == "Foo"
+    assert record.first_released == date(2024, 1, 2)
+    assert record.last_updated == date(2026, 5, 6)
+    assert record.authors == ["Ada Lovelace", "Bob B"]
+    assert record.license == "MIT"
+    assert record.plugin_types == ["reader", "writer", "widget"]
+    assert record.reads == ["*.bar", "*.foo"]
+    assert record.python_versions == ["3.10", "3.12"]
+    assert record.operating_systems == ["OS Independent"]
+    assert record.conda_name == "conda-forge/napari-foo"
+
+
+def test_links_prefer_the_source_repository(record):
+    assert [(link.kind, link.label, link.url) for link in record.links] == [
+        ("pypi", "PyPI", "https://pypi.org/project/napari-foo/"),
+        ("github", "ada/napari-foo", "https://github.com/ada/napari-foo"),
+        ("website", "Website", "https://foo.example.org"),
+    ]
+
+
+def test_metadata_is_npe2s_without_the_readme(record):
+    assert record.metadata.requires_dist == ["numpy"]
+    assert record.metadata.description is None
+
+
+def test_license_expression_wins():
+    pypi = {**PYPI, "info": {**PYPI["info"], "license_expression": "BSD-3-Clause"}}
+    assert records.build_record(SUMMARY, MANIFEST, pypi, None).license == "BSD-3-Clause"
+
+
+def test_empty_inputs_still_make_a_record():
+    record = records.build_record({"normalized_name": "bare"}, {}, {}, None)
+    assert record.display_name == "bare"
+    assert record.links[0].kind == "pypi"
+    assert record.metadata is None
+
+
+def test_cards_hold_only_card_fields(tmp_path):
+    written = {}
+    public = tmp_path
+    (public / "manifest").mkdir()
+    (public / "pypi").mkdir()
+    (public / "extended_summary.json").write_text(json.dumps([SUMMARY]))
+    (public / "manifest" / "napari-foo.json").write_text(json.dumps(MANIFEST))
+    (public / "pypi" / "napari-foo.json").write_text(json.dumps(PYPI))
+    records.write_records(
+        public, lambda rel, text: written.__setitem__(rel.as_posix(), text)
+    )
+    cards = json.loads(written["api/v1/plugins.json"])
+    assert set(cards[0]) == set(records.PluginCard.model_fields)
+    full = json.loads(written["api/v1/plugins/napari-foo.json"])
+    assert full["metadata"]["name"] == "napari-foo"
+    assert (
+        "PluginRecord" in written["api/v1/schema.json"]
+        or json.loads(written["api/v1/schema.json"])["title"] == "PluginRecord"
+    )
