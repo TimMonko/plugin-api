@@ -1,0 +1,59 @@
+name: Preview on GitHub Pages
+
+# A preview of the static site, records (api/v1/) included, on GitHub Pages
+# for a fork (TimMonko/plugin-api), built from npe2api's daily index. No
+# secrets: the data is public and nothing is fetched from PyPI or BigQuery.
+# The Cloudflare Worker isn't there, so only the .json routes behave as
+# they will on api.napari.org.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [preview/pages]
+  schedule:
+    # Daily, after npe2api's daily index (04:00 UTC).
+    - cron: 30 5 * * *
+
+permissions: {}
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check out npe2api's index (public/ only)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: napari/npe2api
+          path: npe2api
+          sparse-checkout: public
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
+      - name: Build the site
+        run: uv run -p 3.13 --no-project --with-requirements requirements.txt python scripts/build_site.py --public npe2api/public --out site
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
