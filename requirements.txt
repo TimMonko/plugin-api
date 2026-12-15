@@ -3,3 +3,7 @@ packaging
 pytest
 gql[requests]
 google-cloud-bigquery
+markdown-it-py[linkify]
+mdit-py-plugins
+nh3
+pygments

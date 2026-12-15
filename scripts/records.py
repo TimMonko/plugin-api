@@ -28,6 +28,7 @@ from typing import Literal
 
 from npe2 import PackageMetadata
 from pydantic import BaseModel, Field, ValidationError
+from readme import render_readme
 
 logger = logging.getLogger(__name__)
 
@@ -105,6 +106,10 @@ class PluginRecord(PluginCard):
     metadata: PackageMetadata | None = Field(
         description="The latest release's core metadata, as npe2 reads it, "
         "without the description."
+    )
+    readme_html: str = Field(
+        description="The PyPI description rendered to sanitized HTML, without its "
+        "first heading; code is highlighted with Pygments' classes."
     )
 
 
@@ -219,6 +224,7 @@ def build_record(
         key=lambda v: int(v.split(".")[1]),
     )
 
+    links = _links(name, info)
     return PluginRecord(
         name=name,
         display_name=manifest.get("display_name")
@@ -230,7 +236,7 @@ def build_record(
         last_updated=_upload_date(pypi, pypi_versions[0]) if pypi_versions else None,
         authors=_authors(meta or info),
         license=_license(info or meta),
-        links=_links(name, info),
+        links=links,
         plugin_types=plugin_types,
         python_versions=python_versions,
         reads=reads,
@@ -250,6 +256,10 @@ def build_record(
         themes=themes,
         categories=manifest.get("categories") or [],
         metadata=_metadata(name, manifest),
+        readme_html=render_readme(
+            meta.get("description") or info.get("description") or "",
+            next((link.url for link in links if link.kind == "github"), None),
+        ),
     )
 
 

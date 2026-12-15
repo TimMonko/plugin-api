@@ -127,3 +127,23 @@ def test_cards_hold_only_card_fields(tmp_path):
         "PluginRecord" in written["api/v1/schema.json"]
         or json.loads(written["api/v1/schema.json"])["title"] == "PluginRecord"
     )
+
+
+def test_readme_is_rendered_against_the_repository(record):
+    assert record.readme_html == "<p>A long README</p>\n"
+    record = records.build_record(
+        SUMMARY,
+        {
+            **MANIFEST,
+            "package_metadata": {
+                **MANIFEST["package_metadata"],
+                "description": "![logo](docs/logo.png)<script>x</script>",
+            },
+        },
+        PYPI,
+        None,
+    )
+    assert "https://github.com/ada/napari-foo/raw/HEAD/docs/logo.png" in (
+        record.readme_html
+    )
+    assert "<script>" not in record.readme_html
