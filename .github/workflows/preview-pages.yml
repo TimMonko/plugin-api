@@ -1,10 +1,15 @@
-name: Preview on GitHub Pages
+name: Preview on Cloudflare and GitHub Pages
 
-# A preview of the static site, records (api/v1/) included, on GitHub Pages
-# for a fork (TimMonko/plugin-api), built from npe2api's daily index. No
-# secrets: the data is public and nothing is fetched from PyPI or BigQuery.
-# The Cloudflare Worker isn't there, so only the .json routes behave as
-# they will on api.napari.org.
+# A preview of the API, records (api/v1/) included, for a fork
+# (TimMonko/plugin-api), built from npe2api's daily index: nothing is
+# fetched from PyPI or BigQuery, so no data secrets are needed.
+#
+# - Cloudflare: the real Worker and static assets, deployed as the Worker
+#   `plugin-api-preview` to the account in CLOUDFLARE_ACCOUNT_ID
+#   (https://plugin-api-preview.npe2api-worker.workers.dev). Skipped when
+#   the CLOUDFLARE_API_TOKEN secret isn't set.
+# - GitHub Pages: the same files without the Worker, so only the .json
+#   routes behave as they will on api.napari.org.
 
 on:
   workflow_dispatch:
@@ -41,6 +46,23 @@ jobs:
           enable-cache: false
       - name: Build the site
         run: uv run -p 3.13 --no-project --with-requirements requirements.txt python scripts/build_site.py --public npe2api/public --out site
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22.x"
+      - name: Install wrangler
+        working-directory: worker
+        run: npm ci
+      - name: Deploy to Cloudflare
+        working-directory: worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "::notice::CLOUDFLARE_API_TOKEN is not set: not deploying to Cloudflare"
+            exit 0
+          fi
+          npx wrangler deploy --name plugin-api-preview
       - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site
