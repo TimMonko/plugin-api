@@ -7,9 +7,9 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
 
-from readme import render_readme
+from readme import Repository, render_readme
 
-REPO = "https://github.com/someone/plugin"
+REPO = Repository("https://github.com/someone/plugin")
 
 
 @pytest.mark.parametrize(

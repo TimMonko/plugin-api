@@ -149,6 +149,46 @@ def test_readme_is_rendered_against_the_repository(record):
     assert "<script>" not in record.readme_html
 
 
+@pytest.mark.parametrize(
+    ("project_urls", "home_page", "expected"),
+    [
+        # Source first, though the bug tracker names a repository too.
+        (
+            {
+                "Bug Tracker": "https://github.com/x/old/issues",
+                "Source": "https://github.com/x/new",
+            },
+            None,
+            ("https://github.com/x/new", ""),
+        ),
+        # Only a bug tracker names it.
+        (
+            {"Bug Tracker": "https://github.com/x/y/issues"},
+            None,
+            ("https://github.com/x/y", ""),
+        ),
+        # A monorepo package.
+        (
+            {"Source Code": "https://github.com/x/mono/tree/main/pkg"},
+            None,
+            ("https://github.com/x/mono", "pkg/"),
+        ),
+        (None, "https://gitlab.com/x/y", ("https://gitlab.com/x/y", "")),
+        (None, None, None),
+    ],
+)
+def test_readme_repository_from_any_project_url(project_urls, home_page, expected):
+    info = {"project_urls": project_urls, "home_page": home_page}
+    repository = records._readme_repository(info, {})
+    found = repository and (repository.root, repository.folder)
+    assert found == expected
+
+
+def test_readme_repository_from_npe2s_project_url_list():
+    meta = {"project_url": ["Bug Tracker, https://github.com/x/y/issues"]}
+    assert records._readme_repository({}, meta).root == "https://github.com/x/y"
+
+
 def test_install_facts():
     meta = {
         **MANIFEST["package_metadata"],

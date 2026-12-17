@@ -31,7 +31,7 @@ from packaging.requirements import InvalidRequirement, Requirement
 from packaging.utils import canonicalize_name
 from packaging.version import InvalidVersion, Version
 from pydantic import BaseModel, Field, ValidationError
-from readme import render_readme
+from readme import Repository, find_repository, render_readme
 
 logger = logging.getLogger(__name__)
 
@@ -233,6 +233,29 @@ def _links(name: str, info: dict) -> list[Link]:
     return links
 
 
+def _readme_repository(info: dict, meta: dict) -> Repository | None:
+    """The repository a README's relative links point into.
+
+    Looser than _links, which shows a repository only from a clean
+    github.com/<owner>/<repo> URL: here any project URL may name it (a bug
+    tracker's /issues, a monorepo folder's /tree/main/<package>, GitLab).
+    Source-like labels are tried first, then the rest, then home_page.
+    """
+    urls = dict(info.get("project_urls") or {})
+    for entry in meta.get("project_url") or []:  # "Label, https://..."
+        label, _, url = entry.partition(",")
+        urls.setdefault(label.strip(), url.strip())
+
+    def rank(label: str) -> int:
+        normalized = _normalize_label(label)
+        if normalized in SOURCE_LABELS:
+            return SOURCE_LABELS.index(normalized)
+        return len(SOURCE_LABELS)
+
+    ordered = [urls[label] for label in sorted(urls, key=rank)]
+    return find_repository([*ordered, info.get("home_page"), meta.get("home_page")])
+
+
 def _metadata(name: str, manifest: dict) -> PackageMetadata | None:
     meta = dict(manifest.get("package_metadata") or {})
     meta.pop("description", None)
@@ -377,7 +400,7 @@ def build_record(
         metadata=_metadata(name, manifest),
         readme_html=render_readme(
             meta.get("description") or info.get("description") or "",
-            next((link.url for link in links if link.kind == "github"), None),
+            _readme_repository(info, meta),
         ),
     )
 

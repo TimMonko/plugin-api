@@ -4,7 +4,8 @@ Moved from hub-lite (napari/hub-lite#204 and the fixes stacked on it), so the
 hub and anything else showing a README get the same HTML:
 
 - code blocks are highlighted by Pygments, escaped once, as one ``<pre>``;
-- relative links and images point at the plugin's GitHub repository;
+- relative links and images point at the plugin's repository (GitHub or
+  GitLab, a monorepo package's folder too), or are dropped when none is known;
 - headings get GitHub-style ids, so a README's ``#section`` links work;
 - the HTML is sanitized with nh3, because a README is whatever a plugin's
   author uploaded to PyPI.
@@ -16,6 +17,8 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Iterable
+from dataclasses import dataclass
 from html import escape
 from urllib.parse import urljoin, urlsplit
 
@@ -93,88 +96,126 @@ def _code_block_plugin(md):
     md.renderer.rules["code_block"] = _render_code_block
 
 
-def github_repo_url(url: str | None) -> str | None:
-    """https://github.com/<user>/<repo> for a GitHub URL, else None."""
-    match = re.search(r"github\.com/([^/#?]+)/([^/#?]+)", url or "")
-    if not match:
-        return None
-    user, repo = match.groups()
-    return f"https://github.com/{user}/{repo.removesuffix('.git')}"
+@dataclass(frozen=True)
+class Repository:
+    """Where a README's relative URLs point: a repository, a ref, and the
+    folder the README is in (a monorepo's package, or the root)."""
+
+    root: str
+    ref: str = "HEAD"
+    folder: str = ""
+    gitlab: bool = False
+
+    def url(self, path: str, kind: str) -> str:
+        """The repository's URL for a README path; kind is "blob" (GitHub's
+        page for a file, for links) or "raw" (the file itself, for images).
+        A path starting with "/" is from the repository's root, as on GitHub."""
+        base = f"{self.root}{'/-' if self.gitlab else ''}/{kind}/{self.ref}/"
+        if path.startswith("/"):
+            return urljoin(base, path.lstrip("/"))
+        return urljoin(base + self.folder, path)
 
 
-def resolve_readme_url(url: str, repo_url: str, kind: str) -> str:
-    """Point a relative README URL at the file in the plugin's repository.
+# github.com/<owner>/<repo>, then nothing, a page of the repository
+# (issues, ...), or a file or folder (/tree/<ref>/<path>, /blob/<ref>/<path>).
+_GITHUB = re.compile(
+    r"https?://(?:www\.)?github\.com/(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+?)(?:\.git)?"
+    r"(?:/(?P<kind>tree|blob)/(?P<ref>[^/?#]+)(?P<path>/[^?#]*)?"
+    r"|/(?:issues|pulls|wiki|discussions|releases)\b[^?#]*)?/?(?:[?#].*)?$"
+)
+# Any GitLab (gitlab.com or an institute's own): <host>/<group>/.../<project>.
+_GITLAB = re.compile(
+    r"https?://(?P<host>[^/]*gitlab[^/]*)/(?P<project>(?:[\w.-]+/)+?[\w.-]+?)(?:\.git)?"
+    r"(?:/-/(?P<kind>tree|blob)/(?P<ref>[^/?#]+)(?P<path>/[^?#]*)?"
+    r"|/(?:-/)?issues\b[^?#]*)?/?(?:[?#].*)?$"
+)
+# github.com/<these>/... are GitHub's own pages, not repositories.
+_GITHUB_PAGES = {
+    "orgs",
+    "sponsors",
+    "apps",
+    "marketplace",
+    "topics",
+    "features",
+    "settings",
+}
+
+
+def _folder(kind: str | None, path: str | None) -> str:
+    """The folder a /tree/ or /blob/ URL points into, ending in "/" (or "")."""
+    parts = [p for p in (path or "").split("/") if p]
+    if kind == "blob":
+        parts = parts[:-1]  # a file: its folder
+    return "".join(f"{p}/" for p in parts)
+
+
+def find_repository(urls: Iterable[str | None]) -> Repository | None:
+    """The first URL that names a GitHub or GitLab repository, as a Repository.
+
+    A URL into a folder (github.com/o/r/tree/main/pkg) keeps its ref and
+    folder, so a monorepo package's README resolves next to itself.
+    """
+    for url in urls:
+        url = (url or "").strip()
+        if (m := _GITHUB.match(url)) and m["owner"] not in _GITHUB_PAGES:
+            root = f"https://github.com/{m['owner']}/{m['repo']}"
+            return Repository(root, m["ref"] or "HEAD", _folder(m["kind"], m["path"]))
+        if m := _GITLAB.match(url):
+            root = f"https://{m['host']}/{m['project']}"
+            folder = _folder(m["kind"], m["path"])
+            return Repository(root, m["ref"] or "HEAD", folder, gitlab=True)
+    return None
+
+
+def resolve_readme_url(
+    url: str, repository: Repository | None, kind: str
+) -> str | None:
+    """A README URL as it should be on another site, or None to drop it.
 
     On GitHub and PyPI a README link like docs/usage.md resolves next to
-    the README; on the hub it would point into the hub and 404. kind is
-    "blob" for links (GitHub's page for the file) or "raw" for images.
-    Absolute URLs, in-page anchors and data: URLs are left alone.
-
-    A README in a subfolder of a monorepo resolves from the repository's
-    root, which may be wrong; the metadata doesn't say where it lives.
+    the README; on the hub it would point into the hub and 404. So a
+    relative URL points at the file in the plugin's repository, and when
+    no repository is known (or the URL is empty) it is dropped: a link
+    becomes its text, an image goes. Absolute URLs, in-page anchors and
+    data: URLs are left alone.
     """
-    if not url or url.startswith(("#", "//")) or urlsplit(url).scheme:
+    url = url.strip()
+    if url.startswith(("#", "//")) or urlsplit(url).scheme:
         return url
-    return urljoin(f"{repo_url}/{kind}/HEAD/", url.lstrip("/"))
+    if not url or repository is None:
+        return None
+    return repository.url(url, kind)
 
 
-# src="..." and href="..." in raw HTML that a README embeds (<img>, <a>).
-_HTML_URL = re.compile(r"""\b(src|href)=(["'])(.*?)\2""", re.IGNORECASE)
-
-
-def _repo_links_plugin(md):
-    """Rewrite a README's relative links and images to its repository.
-
-    The repository comes from env["repo_url"], passed to md.render.
-    """
-
-    def rewrite_html(html, repo_url):
-        def replace(match):
-            attr, quote, url = match.groups()
-            kind = "raw" if attr.lower() == "src" else "blob"
-            new_url = resolve_readme_url(url, repo_url, kind)
-            return f"{attr}={quote}{new_url}{quote}"
-
-        return _HTML_URL.sub(replace, html)
-
-    def rewrite(state):
-        repo_url = state.env.get("repo_url")
-        if not repo_url:
-            return
-        for block in state.tokens:
-            for token in [block, *(block.children or [])]:
-                if token.type == "link_open":
-                    href = str(token.attrGet("href") or "")
-                    token.attrSet("href", resolve_readme_url(href, repo_url, "blob"))
-                elif token.type == "image":
-                    src = str(token.attrGet("src") or "")
-                    token.attrSet("src", resolve_readme_url(src, repo_url, "raw"))
-                elif token.type in ("html_block", "html_inline"):
-                    token.content = rewrite_html(token.content, repo_url)
-
-    md.core.ruler.push("repo_links", rewrite)
+def _resolve_srcset(srcset: str, repository: Repository | None) -> str | None:
+    """Each candidate of a srcset ("logo.svg 1x, logo@2x.svg 2x") resolved."""
+    candidates = []
+    for candidate in srcset.split(","):
+        url, _, size = candidate.strip().partition(" ")
+        if url and (resolved := resolve_readme_url(url, repository, "raw")):
+            candidates.append(f"{resolved} {size}".strip())
+    return ", ".join(candidates) or None
 
 
 md = (
     MarkdownIt("gfm-like", {"highlight": _highlight_code})
     .use(_code_block_plugin)
-    .use(_repo_links_plugin)
     # GitHub-style heading ids, so a README's own #section links work.
     .use(anchors_plugin, max_level=6)
 )
 
 
-def render_readme(markdown: str, home_github: str | None) -> str:
+def render_readme(markdown: str, repository: Repository | None) -> str:
     """A plugin's README as HTML, without its first heading.
 
     The page already shows the plugin's name, which is what a README's
-    first "# heading" usually says.
+    first "# heading" usually says. Relative links and images point into
+    the repository (see resolve_readme_url).
     """
     lines = markdown.split("\n")
     if lines and lines[0].startswith("#"):
         lines = lines[1:]
-    html = md.render("\n".join(lines), {"repo_url": github_repo_url(home_github)})
-    return sanitize_readme_html(html)
+    return sanitize_readme_html(md.render("\n".join(lines)), repository)
 
 
 # What a README may keep, on top of nh3's defaults (the common formatting
@@ -215,7 +256,13 @@ _README_ATTRIBUTES = {
 _README_STYLES = {"text-align", "width", "height", "max-width"}
 
 
-def sanitize_readme_html(html: str) -> str:
+# Attributes that hold a URL, and whether it is a page (blob) or a file (raw).
+_URL_ATTRIBUTES = {"href": "blob", "src": "raw", "poster": "raw"}
+# After cleaning, an image (or picture source) left with no address.
+_EMPTY_MEDIA = re.compile(r"<(?:img|source)\b(?![^>]*\s(?:src|srcset)=)[^>]*>")
+
+
+def sanitize_readme_html(html: str, repository: Repository | None = None) -> str:
     """Keep a README's formatting and drop anything that could run code.
 
     A README is whatever a plugin's author uploaded to PyPI, and markdown-it
@@ -224,10 +271,24 @@ def sanitize_readme_html(html: str) -> str:
     sanitizer, which PyPI's readme_renderer also uses) keeps an allow-list of
     tags and attributes, removes scripts, event handlers, styles and iframes,
     and refuses javascript: URLs. Links get rel="noopener noreferrer".
+
+    Every URL attribute, from Markdown or raw HTML alike, goes through
+    resolve_readme_url: relative ones point into the repository, or are
+    dropped when there is none; an image left without an address goes.
     """
-    return nh3.clean(
+
+    def resolve(tag: str, attribute: str, value: str) -> str | None:
+        if attribute == "srcset":
+            return _resolve_srcset(value, repository)
+        if attribute in _URL_ATTRIBUTES:
+            return resolve_readme_url(value, repository, _URL_ATTRIBUTES[attribute])
+        return value
+
+    html = nh3.clean(
         html,
         tags=_README_TAGS,
         attributes=_README_ATTRIBUTES,
         filter_style_properties=_README_STYLES,
+        attribute_filter=resolve,
     )
+    return _EMPTY_MEDIA.sub("", html)
