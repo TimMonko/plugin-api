@@ -177,16 +177,67 @@ def test_readme_is_rendered_against_the_repository(record):
         (None, None, None),
     ],
 )
-def test_readme_repository_from_any_project_url(project_urls, home_page, expected):
+def test_repository_from_any_project_url(project_urls, home_page, expected):
     info = {"project_urls": project_urls, "home_page": home_page}
-    repository = records._readme_repository(info, {})
+    repository = records._repository(info, {})
     found = repository and (repository.root, repository.folder)
     assert found == expected
 
 
-def test_readme_repository_from_npe2s_project_url_list():
+def test_repository_from_npe2s_project_url_list():
     meta = {"project_url": ["Bug Tracker, https://github.com/x/y/issues"]}
-    assert records._readme_repository({}, meta).root == "https://github.com/x/y"
+    assert records._repository({}, meta).root == "https://github.com/x/y"
+
+
+@pytest.mark.parametrize(
+    ("project_urls", "expected"),
+    [
+        # Named only by the bug tracker.
+        (
+            {"Bug Tracker": "https://github.com/x/y/issues"},
+            ("x/y", "https://github.com/x/y"),
+        ),
+        # A monorepo package links to its folder.
+        (
+            {"Source Code": "https://github.com/x/mono/tree/main/pkg"},
+            ("x/mono", "https://github.com/x/mono/tree/main/pkg/"),
+        ),
+        # Its homepage is the repository: no separate Website link.
+        (
+            {
+                "Homepage": "https://github.com/x/mono",
+                "Source Code": "https://github.com/x/mono/tree/main/pkg",
+            },
+            ("x/mono", "https://github.com/x/mono/tree/main/pkg/"),
+        ),
+        # GitLab: not a GitHub link (its homepage stays as the Website link).
+        ({"Source Code": "https://gitlab.com/x/y"}, None),
+    ],
+)
+def test_github_link_from_any_project_url(project_urls, expected):
+    pypi = {**PYPI, "info": {**PYPI["info"], "project_urls": project_urls}}
+    record = records.build_record(SUMMARY, MANIFEST, pypi, None)
+    github = [(link.label, link.url) for link in record.links if link.kind == "github"]
+    assert github == ([expected] if expected else [])
+    assert not any(
+        link.url.startswith("https://github.com/x/")
+        for link in record.links
+        if link.kind == "website"
+    )
+
+
+def test_a_gitlab_homepage_stays_the_website_link():
+    pypi = {
+        **PYPI,
+        "info": {
+            **PYPI["info"],
+            "project_urls": {"Homepage": "https://gitlab.com/x/y"},
+        },
+    }
+    record = records.build_record(SUMMARY, MANIFEST, pypi, None)
+    assert [(link.kind, link.url) for link in record.links[1:]] == [
+        ("website", "https://gitlab.com/x/y")
+    ]
 
 
 def test_install_facts():

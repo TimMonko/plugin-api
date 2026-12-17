@@ -38,6 +38,22 @@ with its facts worked out, for napari-hub and the plugin manager alike:
 | /api/v1/plugins/{name}.json | The full record of one plugin, with its manifest and README |
 | /api/v1/schema.json | JSON Schema of the record |
 
+**A plugin's repository.** Many plugins don't declare a clean "Source"
+URL, so the record looks at every project URL in the package metadata:
+source-like labels first ("Source", "Repository", "Code", "Homepage"...),
+then the others (a bug tracker's `github.com/<owner>/<repo>/issues` counts),
+then the `home_page` field. The first URL that names a GitHub or GitLab
+repository wins (`find_repository` in `scripts/readme.py`, `_repository` in
+`scripts/records.py`). A monorepo folder (`.../tree/main/<package>`) keeps
+its folder. That one answer gives:
+
+- the record's GitHub link (`links`, kind `github`), to the folder for a
+  monorepo package; GitLab repositories get no link of their own;
+- where the README's relative links and images point (`readme_html`). When
+  no repository is known, relative links become plain text and relative
+  images are left out, since they would otherwise point into the site
+  showing the README.
+
 v1 may still change shape until a released client depends on it. After
 that, a change that breaks clients gets a new version (`/api/v2/`) beside
 it; versions are never redirected to each other.

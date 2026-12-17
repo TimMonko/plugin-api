@@ -106,6 +106,13 @@ class Repository:
     folder: str = ""
     gitlab: bool = False
 
+    @property
+    def page(self) -> str:
+        """The repository's web page: its root, or the README's folder."""
+        if not self.folder:
+            return self.root
+        return f"{self.root}{'/-' if self.gitlab else ''}/tree/{self.ref}/{self.folder}"
+
     def url(self, path: str, kind: str) -> str:
         """The repository's URL for a README path; kind is "blob" (GitHub's
         page for a file, for links) or "raw" (the file itself, for images).

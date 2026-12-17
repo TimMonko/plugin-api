@@ -37,11 +37,6 @@ logger = logging.getLogger(__name__)
 
 API_PATH = Path("api") / "v1"
 
-# A repository's own page: github.com/<owner>/<repo>, optionally .git or a
-# trailing slash; not an issue tracker, a file or a #fragment.
-GITHUB_REPO = re.compile(
-    r"https?://(?:www\.)?github\.com/([^/#?]+)/([^/#?]+?)(?:\.git)?/?$"
-)
 # Project URL labels (normalized) that name the source, most telling first.
 SOURCE_LABELS = ("source", "sourcecode", "repository", "code", "github", "homepage")
 PYTHON_CLASSIFIER = re.compile(r"Programming Language :: Python :: (3\.\d+)")
@@ -112,7 +107,11 @@ class PluginCard(BaseModel):
         "the license field."
     )
     links: list[Link] = Field(
-        description="PyPI, then the GitHub repository and the homepage if declared."
+        description=(
+            "PyPI, then the GitHub repository if any project URL names one (a"
+            " source URL first, else e.g. a bug tracker's; a monorepo package"
+            " links to its folder), then the homepage if declared."
+        )
     )
     plugin_types: list[Literal["reader", "writer", "widget", "sample_data", "theme"]]
     python_versions: list[str] = Field(
@@ -207,39 +206,17 @@ def _normalize_label(label: str) -> str:
     ).lower()
 
 
-def _links(name: str, info: dict) -> list[Link]:
-    links = [Link(label="PyPI", url=f"https://pypi.org/project/{name}/", kind="pypi")]
-    urls = dict(info.get("project_urls") or {})
-    if not urls and info.get("home_page"):
-        urls = {"homepage": info["home_page"]}
-    repos = {
-        _normalize_label(label): match.groups()
-        for label, url in urls.items()
-        if (match := GITHUB_REPO.match(url.strip()))
-    }
-    # A source-like label first, then any other label that is a repository.
-    label = next((x for x in SOURCE_LABELS if x in repos), next(iter(repos), None))
-    github = None
-    if label:
-        owner, repo = repos[label]
-        github = f"https://github.com/{owner}/{repo}"
-        links.append(Link(label=f"{owner}/{repo}", url=github, kind="github"))
-    website = next(
-        (u for label, u in urls.items() if _normalize_label(label) == "homepage"),
-        None,
-    )
-    if website and website.rstrip("/").removesuffix(".git") != github:
-        links.append(Link(label="Website", url=website, kind="website"))
-    return links
+def _repository(info: dict, meta: dict) -> Repository | None:
+    """The plugin's repository, from any of its project URLs.
 
-
-def _readme_repository(info: dict, meta: dict) -> Repository | None:
-    """The repository a README's relative links point into.
-
-    Looser than _links, which shows a repository only from a clean
-    github.com/<owner>/<repo> URL: here any project URL may name it (a bug
-    tracker's /issues, a monorepo folder's /tree/main/<package>, GitLab).
-    Source-like labels are tried first, then the rest, then home_page.
+    Many plugins don't declare a clean "Source" URL: some name their
+    repository only in a bug tracker's /issues URL, some are a folder of a
+    monorepo (github.com/<owner>/<repo>/tree/main/<package>), some live on
+    GitLab. So every project URL is tried (PyPI's dict and npe2's
+    "Label, url" list): source-like labels first (SOURCE_LABELS), then the
+    other labels, then home_page. readme.find_repository says which URLs
+    name a repository. The same answer gives the record's GitHub link and
+    the base of its README's relative links.
     """
     urls = dict(info.get("project_urls") or {})
     for entry in meta.get("project_url") or []:  # "Label, https://..."
@@ -254,6 +231,29 @@ def _readme_repository(info: dict, meta: dict) -> Repository | None:
 
     ordered = [urls[label] for label in sorted(urls, key=rank)]
     return find_repository([*ordered, info.get("home_page"), meta.get("home_page")])
+
+
+def _links(name: str, info: dict, repository: Repository | None) -> list[Link]:
+    """PyPI, the repository on GitHub (see _repository), the homepage."""
+    links = [Link(label="PyPI", url=f"https://pypi.org/project/{name}/", kind="pypi")]
+    github = None
+    if repository and not repository.gitlab:
+        github = repository.page
+        label = repository.root.removeprefix("https://github.com/")
+        links.append(Link(label=label, url=github, kind="github"))
+    urls = dict(info.get("project_urls") or {})
+    if not urls and info.get("home_page"):
+        urls = {"homepage": info["home_page"]}
+    website = next(
+        (u for label, u in urls.items() if _normalize_label(label) == "homepage"),
+        None,
+    )
+    # Not when it is the GitHub repository (a monorepo package links to its folder,
+    # and its homepage is often the repository's root).
+    same = {github, repository.root} if github and repository else set()
+    if website and website.rstrip("/").removesuffix(".git") not in same:
+        links.append(Link(label="Website", url=website, kind="website"))
+    return links
 
 
 def _metadata(name: str, manifest: dict) -> PackageMetadata | None:
@@ -355,7 +355,8 @@ def build_record(
         key=lambda v: int(v.split(".")[1]),
     )
 
-    links = _links(name, info)
+    repository = _repository(info, meta)
+    links = _links(name, info, repository)
     conda_versions = summary.get("conda_versions") or []
     latest_pypi = _newest(pypi_versions, stable=True)
     latest_conda = _newest(conda_versions)
@@ -400,7 +401,7 @@ def build_record(
         metadata=_metadata(name, manifest),
         readme_html=render_readme(
             meta.get("description") or info.get("description") or "",
-            _readme_repository(info, meta),
+            repository,
         ),
     )
 
