@@ -25,6 +25,7 @@ from collections.abc import Callable
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from npe2 import PackageMetadata
 from packaging.requirements import InvalidRequirement, Requirement
@@ -87,7 +88,7 @@ class Extra(BaseModel):
 class Link(BaseModel):
     label: str
     url: str
-    kind: Literal["pypi", "github", "website"]
+    kind: Literal["pypi", "github", "gitlab", "website"]
 
 
 class PluginCard(BaseModel):
@@ -108,9 +109,10 @@ class PluginCard(BaseModel):
     )
     links: list[Link] = Field(
         description=(
-            "PyPI, then the GitHub repository if any project URL names one (a"
-            " source URL first, else e.g. a bug tracker's; a monorepo package"
-            " links to its folder), then the homepage if declared."
+            "PyPI, then the repository (kind github or gitlab) if any project URL"
+            " names one (a source URL first, else e.g. a bug tracker's; a"
+            " monorepo package links to its folder), then the homepage if"
+            " declared and not the repository."
         )
     )
     plugin_types: list[Literal["reader", "writer", "widget", "sample_data", "theme"]]
@@ -234,13 +236,15 @@ def _repository(info: dict, meta: dict) -> Repository | None:
 
 
 def _links(name: str, info: dict, repository: Repository | None) -> list[Link]:
-    """PyPI, the repository on GitHub (see _repository), the homepage."""
+    """PyPI, the repository on GitHub or GitLab (see _repository), the homepage."""
     links = [Link(label="PyPI", url=f"https://pypi.org/project/{name}/", kind="pypi")]
-    github = None
-    if repository and not repository.gitlab:
-        github = repository.page
-        label = repository.root.removeprefix("https://github.com/")
-        links.append(Link(label=label, url=github, kind="github"))
+    same: set[str] = set()
+    if repository:
+        # The label is the repository's path: owner/repo, group/.../project.
+        label = urlsplit(repository.root).path.strip("/")
+        kind = "gitlab" if repository.gitlab else "github"
+        links.append(Link(label=label, url=repository.page, kind=kind))
+        same = {repository.page, repository.root}
     urls = dict(info.get("project_urls") or {})
     if not urls and info.get("home_page"):
         urls = {"homepage": info["home_page"]}
@@ -248,9 +252,8 @@ def _links(name: str, info: dict, repository: Repository | None) -> list[Link]:
         (u for label, u in urls.items() if _normalize_label(label) == "homepage"),
         None,
     )
-    # Not when it is the GitHub repository (a monorepo package links to its folder,
+    # Not when it is the repository (a monorepo package links to its folder,
     # and its homepage is often the repository's root).
-    same = {github, repository.root} if github and repository else set()
     if website and website.rstrip("/").removesuffix(".git") not in same:
         links.append(Link(label="Website", url=website, kind="website"))
     return links

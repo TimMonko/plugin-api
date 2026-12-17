@@ -210,7 +210,7 @@ def test_repository_from_npe2s_project_url_list():
             },
             ("x/mono", "https://github.com/x/mono/tree/main/pkg/"),
         ),
-        # GitLab: not a GitHub link (its homepage stays as the Website link).
+        # GitLab: a gitlab link, not a github one.
         ({"Source Code": "https://gitlab.com/x/y"}, None),
     ],
 )
@@ -226,17 +226,23 @@ def test_github_link_from_any_project_url(project_urls, expected):
     )
 
 
-def test_a_gitlab_homepage_stays_the_website_link():
-    pypi = {
-        **PYPI,
-        "info": {
-            **PYPI["info"],
-            "project_urls": {"Homepage": "https://gitlab.com/x/y"},
+@pytest.mark.parametrize(
+    "project_urls",
+    [
+        {"Homepage": "https://gitlab.pasteur.fr/group/sub/plugin"},
+        {
+            "Homepage": "https://gitlab.pasteur.fr/group/sub/plugin",
+            "Source Code": "https://gitlab.pasteur.fr/group/sub/plugin",
+            "Bug Tracker": "https://gitlab.pasteur.fr/group/sub/plugin/issues",
         },
-    }
+    ],
+)
+def test_a_gitlab_repository_is_a_gitlab_link(project_urls):
+    pypi = {**PYPI, "info": {**PYPI["info"], "project_urls": project_urls}}
     record = records.build_record(SUMMARY, MANIFEST, pypi, None)
-    assert [(link.kind, link.url) for link in record.links[1:]] == [
-        ("website", "https://gitlab.com/x/y")
+    # The homepage is the repository: no separate Website link.
+    assert [(link.kind, link.label, link.url) for link in record.links[1:]] == [
+        ("gitlab", "group/sub/plugin", "https://gitlab.pasteur.fr/group/sub/plugin")
     ]
 
 

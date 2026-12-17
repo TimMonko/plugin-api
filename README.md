@@ -47,8 +47,10 @@ repository wins (`find_repository` in `scripts/readme.py`, `_repository` in
 `scripts/records.py`). A monorepo folder (`.../tree/main/<package>`) keeps
 its folder. That one answer gives:
 
-- the record's GitHub link (`links`, kind `github`), to the folder for a
-  monorepo package; GitLab repositories get no link of their own;
+- the record's repository link (`links`, kind `github` or `gitlab`,
+  labelled with the repository's path), to the folder for a monorepo
+  package; the homepage is listed as a separate `website` link only when it
+  isn't that repository;
 - where the README's relative links and images point (`readme_html`). When
   no repository is known, relative links become plain text and relative
   images are left out, since they would otherwise point into the site
