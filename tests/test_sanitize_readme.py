@@ -35,6 +35,34 @@ def test_code_and_tricks_are_removed(markdown, forbidden):
     assert forbidden not in render_readme(markdown, REPO)
 
 
+@pytest.mark.parametrize("kind", ["NOTE", "TIP", "IMPORTANT", "WARNING", "CAUTION"])
+def test_github_alerts_render_as_github_does(kind):
+    html = render_readme(f"> [!{kind}]\n> Read **this**.\n", REPO)
+    assert html == (
+        f'<div class="markdown-alert markdown-alert-{kind.lower()}">\n'
+        f'<p class="markdown-alert-title">{kind.title()}</p>\n'
+        "<p>Read <strong>this</strong>.</p>\n"
+        "</div>\n"
+    )
+
+
+def test_a_plain_quote_stays_a_quote():
+    assert render_readme("> [!SOMETHING]\n> text\n", REPO).startswith("<blockquote>")
+
+
+def test_raw_html_keeps_only_the_alert_classes():
+    html = render_readme(
+        '<div class="markdown-alert site-header" align="center">'
+        '<p class="markdown-alert-title hidden">x</p><p class="big">y</p></div>\n',
+        REPO,
+    )
+    assert 'class="markdown-alert"' in html
+    assert 'class="markdown-alert-title"' in html
+    assert "site-header" not in html
+    assert "hidden" not in html
+    assert 'class=""' not in html
+
+
 def test_highlighted_code_keeps_its_classes():
     html = render_readme("```python\nimport napari\n```\n", REPO)
     assert '<pre class="highlight"><code class="language-python">' in html

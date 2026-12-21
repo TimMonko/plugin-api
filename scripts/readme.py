@@ -205,7 +205,10 @@ def _resolve_srcset(srcset: str, repository: Repository | None) -> str | None:
 
 
 md = (
-    MarkdownIt("gfm-like", {"highlight": _highlight_code})
+    # alerts: GitHub's "> [!NOTE]" quotes become
+    # <div class="markdown-alert markdown-alert-note"> with a
+    # <p class="markdown-alert-title">, as github.com renders them.
+    MarkdownIt("gfm-like", {"highlight": _highlight_code, "alerts": True})
     .use(_code_block_plugin)
     # GitHub-style heading ids, so a README's own #section links work.
     .use(anchors_plugin, max_level=6)
@@ -261,6 +264,15 @@ _README_ATTRIBUTES = {
     "details": {"open"},
 }
 _README_STYLES = {"text-align", "width", "height", "max-width"}
+# GitHub's alert kinds; a page styles these classes, and no others survive
+# on div and p, so raw HTML in a README can't borrow the page's classes.
+_ALERT_KINDS = ("note", "tip", "important", "warning", "caution")
+_README_CLASSES = {
+    "div": {"markdown-alert", *(f"markdown-alert-{kind}" for kind in _ALERT_KINDS)},
+    "p": {"markdown-alert-title"},
+}
+# What nh3 leaves of a class attribute none of whose classes is allowed.
+_EMPTY_CLASS = re.compile(r' class=""')
 
 
 # Attributes that hold a URL, and whether it is a page (blob) or a file (raw).
@@ -296,6 +308,7 @@ def sanitize_readme_html(html: str, repository: Repository | None = None) -> str
         tags=_README_TAGS,
         attributes=_README_ATTRIBUTES,
         filter_style_properties=_README_STYLES,
+        allowed_classes=_README_CLASSES,
         attribute_filter=resolve,
     )
-    return _EMPTY_MEDIA.sub("", html)
+    return _EMPTY_CLASS.sub("", _EMPTY_MEDIA.sub("", html))

@@ -3,7 +3,7 @@ packaging
 pytest
 gql[requests]
 google-cloud-bigquery
-markdown-it-py[linkify]
+markdown-it-py[linkify]>=4.1  # alerts
 mdit-py-plugins
 nh3
 pygments
