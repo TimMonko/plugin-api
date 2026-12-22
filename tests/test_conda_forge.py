@@ -105,3 +105,18 @@ def test_every_package_is_fetched_again_once_a_week(remote, tmp_path):
     state_file.write_text(json.dumps({**saved, "refreshed": week_ago.isoformat()}))
     conda_forge.fetch(["napari-foo"], tmp_path)
     assert len(calls) == 2
+
+
+def test_versions_that_are_all_broken_or_unlisted_cannot_be_installed():
+    info = {
+        "versions": ["0.1", "0.2", "0.3"],
+        "files": [
+            {"version": "0.1", "labels": ["main"]},
+            {"version": "0.2", "labels": ["main", "broken"]},
+            {"version": "0.3", "labels": ["broken"]},
+            {"version": "0.3", "labels": ["main"]},
+            {"version": "0.4", "labels": ["main"]},
+        ],
+    }
+    assert conda_forge.installable_versions(info) == {"0.1", "0.3"}
+    assert conda_forge.installable_versions({}) == set()

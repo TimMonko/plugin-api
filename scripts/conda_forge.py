@@ -139,6 +139,18 @@ def anaconda_org(name: str, hashes: dict[str, str]) -> dict:
     return data
 
 
+def installable_versions(info: dict) -> set[str]:
+    """The versions with at least one file not labelled broken, which is what
+    conda can install. ``files`` can hold files that are not in the channel, so
+    only what ``versions`` lists counts."""
+    working = {
+        file["version"]
+        for file in info.get("files", [])
+        if "broken" not in (file.get("labels") or [])
+    }
+    return working.intersection(info.get("versions", []))
+
+
 def fetch(pypi_names: list[str], public: Path) -> dict[str, dict]:
     """{pypi name: anaconda.org data, or {} if not on conda-forge}.
 

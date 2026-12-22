@@ -41,6 +41,7 @@ FETCH_STATE = {
     "etags.json",
     "conda-shards.json",
     "github-fetched.json",
+    "feedstocks.json",
 }
 API_ALIASES = {
     "index.json": "plugins",

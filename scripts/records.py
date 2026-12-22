@@ -405,14 +405,15 @@ def build_record(
     pypi: dict,
     conda_name: str | None,
     conda: dict | None = None,
+    feedstock: dict | None = None,
     as_of: date | None = None,
 ) -> PluginRecord:
     """The record for one plugin, from its extended_summary entry, its npe2
-    manifest, its PyPI JSON, its conda package name and conda/<name>.json
-    (any may be empty). as_of is the day judgements like conda_current are
-    made for (today by default)."""
+    manifest, its PyPI JSON, its conda package name, conda/<name>.json and its
+    entry in feedstocks.json (any may be empty). as_of is the day judgements
+    like conda_current are made for (today by default)."""
     conda = conda or {}
-    feedstock = conda.get("feedstock") or {}
+    feedstock = feedstock or {}
     name = summary["normalized_name"]
     info = pypi.get("info") or {}
     meta = manifest.get("package_metadata") or {}
@@ -509,6 +510,7 @@ def build_records(public_dir: Path) -> list[PluginRecord]:
     """A record for every plugin in extended_summary.json, sorted by name."""
     summaries = json.loads((public_dir / "extended_summary.json").read_text())
     conda = _read(public_dir / "conda.json")
+    feedstocks = _read(public_dir / "feedstocks.json").get("packages") or {}
     records = []
     for summary in summaries:
         name = summary.setdefault(
@@ -521,6 +523,7 @@ def build_records(public_dir: Path) -> list[PluginRecord]:
                 _read(public_dir / "pypi" / f"{name}.json"),
                 conda.get(name),
                 _read(public_dir / "conda" / f"{name}.json"),
+                feedstocks.get(name),
             )
         )
     return sorted(records, key=lambda r: r.name)

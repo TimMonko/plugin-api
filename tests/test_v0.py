@@ -90,3 +90,5 @@ def test_per_plugin_files_keep_their_source_shape():
         if conda.exists():
             data = json.loads(conda.read_text("utf-8"))
             assert {"name", "versions", "files"} <= set(data), name
+            # conda-forge maintainers are v1's (feedstocks.json)
+            assert "feedstock" not in data, name

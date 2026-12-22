@@ -267,12 +267,10 @@ def test_install_facts():
         {**MANIFEST, "package_metadata": meta},
         PYPI,
         "conda-forge/napari-foo",
-        {
-            "feedstock": {
-                "name": "napari-foo",
-                "maintainers": ["ada"],
-                "teams": ["conda-forge/napari"],
-            }
+        feedstock={
+            "name": "napari-foo",
+            "maintainers": ["ada"],
+            "teams": ["conda-forge/napari"],
         },
         as_of=date(2026, 5, 10),
     )

@@ -18,6 +18,7 @@ from packaging.version import Version
 sys.path.insert(0, str(Path(__file__).parent.parent))
 sys.path.insert(0, str(Path(__file__).parent))
 import conda_forge  # noqa: E402
+import feedstocks  # noqa: E402
 
 from lib.pyapi import github  # noqa: E402
 
@@ -161,11 +162,14 @@ if __name__ == "__main__":
         # write summary map of pypi package name to conda channel/name
         (PUBLIC / "conda.json").write_text(json.dumps(CONDA_INDEX, indent=2))
 
-        # update the main index (summary) with the conda versions
-        # de-dupe and sort as in scripts/bigquery.py
+        # anaconda.org doesn't know who maintains a package: for the v1 record
+        feedstocks.update(CONDA_INDEX, PUBLIC)
+
+        # update the main index (summary) with the conda versions, without the
+        # ones conda-forge marked broken; sort as in scripts/bigquery.py
         for pkg in EXTENDED_SUMMARY:
-            versions = data.get(pkg["name"], {}).get("versions", [])
-            pkg["conda_versions"] = sorted(set(versions), key=Version, reverse=True)
+            versions = conda_forge.installable_versions(data.get(pkg["name"], {}))
+            pkg["conda_versions"] = sorted(versions, key=Version, reverse=True)
 
     # write out data to public locations
     (PUBLIC / "extended_summary.json").write_text(
