@@ -78,7 +78,9 @@ jobs:
         run: |
           python scripts/reindex.py
         env:
-          GH_API_TOKEN: ${{ secrets.GH_API_TOKEN }}
+          # The run's own token reads public repositories' GraphQL data (5,000
+          # points an hour; a run uses ~700), so no personal token is needed.
+          GH_API_TOKEN: ${{ github.token }}
           CODECOV_API_TOKEN: ${{ secrets.CODECOV_API_TOKEN }}
 
       # Invalid data is never committed or deployed.
