@@ -23,11 +23,11 @@ jobs:
           persist-credentials: false
 
       # tests/test_output.py validates the generated data, which lives in
-      # napari/plugin-api-data. Only the latest snapshot is needed.
-      - name: Check out napari/plugin-api-data into public/
+      # <owner>/plugin-api-data. Only the latest snapshot is needed.
+      - name: Check out <owner>/plugin-api-data into public/
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
-          repository: napari/plugin-api-data
+          repository: ${{ github.repository_owner }}/plugin-api-data
           path: public
           persist-credentials: false
 
