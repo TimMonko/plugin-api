@@ -29,13 +29,15 @@ An unknown plugin is a 404 with a JSON `error`.
 ## Versions
 
 The routes above have no version in their path; they are v0, kept as they
-are for the clients that use them. `/api/v1/` serves one record per plugin
-with its facts worked out, for napari-hub and the plugin manager alike:
+are for the clients that use them: their data stays current, their shape is
+frozen ([tests/test_v0.py](tests/test_v0.py) checks it before every publish).
+New facts go to `/api/v1/`, which serves one record per plugin with its
+facts worked out, for napari-hub, the plugin manager and scripts alike:
 
 | Endpoint | What |
 |---|---|
 | /api/v1/plugins.json | A card for every plugin: names, versions, PyPI and conda-forge facts, extras |
-| /api/v1/plugins/{name}.json | The full record of one plugin, with its manifest and README |
+| /api/v1/plugins/{name}.json | The full record of one plugin: also its manifest, README, and every PyPI and conda-forge release with its upload time |
 | /api/v1/schema.json | JSON Schema of the record |
 
 **A plugin's repository.** Many plugins don't declare a clean "Source"

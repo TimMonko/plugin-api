@@ -266,7 +266,13 @@ def test_install_facts():
         {**MANIFEST, "package_metadata": meta},
         PYPI,
         "conda-forge/napari-foo",
-        {"feedstock": {"name": "napari-foo", "maintainers": ["ada"], "teams": []}},
+        {
+            "feedstock": {
+                "name": "napari-foo",
+                "maintainers": ["ada"],
+                "teams": ["conda-forge/napari"],
+            }
+        },
         as_of=date(2026, 5, 10),
     )
     assert record.latest_pypi == "1.1"  # not the release candidate
@@ -278,6 +284,82 @@ def test_install_facts():
     ]
     assert record.conda_feedstock == "napari-foo"
     assert record.conda_maintainers == ["ada"]
+    assert record.conda_teams == ["conda-forge/napari"]
+
+
+def test_releases_have_dates(record):
+    assert [
+        (r.version, r.uploaded.isoformat(), r.yanked, r.napari) for r in record.releases
+    ] == [
+        ("1.1", "2026-05-06T07:08:09+00:00", False, True),
+        ("1.0", "2024-01-02T03:04:05+00:00", False, True),
+    ]
+
+
+def test_releases_from_before_it_was_a_plugin_are_kept():
+    pypi = {
+        "releases": {
+            **PYPI["releases"],
+            "0.1": [{"upload_time": "2019-01-01T00:00:00"}],
+        }
+    }
+    record = records.build_record(SUMMARY, MANIFEST, pypi, None)
+    assert [(r.version, r.napari) for r in record.releases][-1] == ("0.1", False)
+    assert record.first_released == date(2024, 1, 2)  # the first plugin release
+
+
+def test_a_release_is_yanked_only_if_every_file_is():
+    pypi = {
+        "releases": {
+            "1.0": [
+                {"upload_time_iso_8601": "2024-01-02T03:04:05.123Z", "yanked": True},
+                {"upload_time_iso_8601": "2024-01-01T00:00:00Z", "yanked": False},
+            ],
+            "1.1": [{"upload_time_iso_8601": "2025-01-01T00:00:00Z", "yanked": True}],
+            "1.2": [],  # no files: never released
+        }
+    }
+    record = records.build_record(SUMMARY, MANIFEST, pypi, None)
+    assert [
+        (r.version, r.uploaded.date().isoformat(), r.yanked) for r in record.releases
+    ] == [
+        ("1.1", "2025-01-01", True),
+        ("1.0", "2024-01-01", False),  # its first file's time
+    ]
+
+
+def test_conda_releases_leave_out_broken_and_unlisted_files():
+    conda = {
+        "versions": ["1.0", "1.1"],
+        "files": [
+            {
+                "version": "1.0",
+                "upload_time": "2024-02-01 10:00:00.000000+00:00",
+                "labels": ["main"],
+            },
+            {
+                "version": "1.0",
+                "upload_time": "2024-01-31 09:00:00.000000+00:00",
+                "labels": ["main"],
+            },
+            {
+                "version": "1.1",
+                "upload_time": "2024-03-01 10:00:00+00:00",
+                "labels": ["broken"],
+            },
+            {
+                "version": "0.9",
+                "upload_time": "2023-01-01 10:00:00+00:00",
+                "labels": ["main"],
+            },
+        ],
+    }
+    record = records.build_record(
+        SUMMARY, MANIFEST, PYPI, "conda-forge/napari-foo", conda
+    )
+    assert [(r.version, r.uploaded.isoformat()) for r in record.conda_releases] == [
+        ("1.0", "2024-01-31T09:00:00+00:00"),
+    ]
 
 
 @pytest.mark.parametrize(

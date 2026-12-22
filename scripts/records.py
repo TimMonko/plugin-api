@@ -22,7 +22,7 @@ import logging
 import re
 import string
 from collections.abc import Callable
-from datetime import date, timedelta
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 from typing import Literal
 from urllib.parse import urlsplit
@@ -91,6 +91,20 @@ class Link(BaseModel):
     kind: Literal["pypi", "github", "gitlab", "website"]
 
 
+class Release(BaseModel):
+    version: str
+    uploaded: datetime = Field(description="Upload time of its first file, UTC.")
+    yanked: bool = Field(description="Whether every file of it is yanked.")
+    napari: bool = Field(
+        description="Whether it is in pypi_versions: it has the napari classifier."
+    )
+
+
+class CondaRelease(BaseModel):
+    version: str
+    uploaded: datetime = Field(description="Upload time of its first file, UTC.")
+
+
 class PluginCard(BaseModel):
     """What a list of plugins shows and filters on: one entry of plugins.json."""
 
@@ -98,8 +112,12 @@ class PluginCard(BaseModel):
     display_name: str = Field(description="From the npe2 manifest, else the name.")
     summary: str = Field(description="PyPI summary of the latest release.")
     version: str = Field(description="Latest release that isn't yanked.")
-    first_released: date | None = Field(description="Upload date of the first release.")
-    last_updated: date | None = Field(description="Upload date of the latest release.")
+    first_released: date | None = Field(
+        description="Upload date of the oldest version in pypi_versions."
+    )
+    last_updated: date | None = Field(
+        description="Upload date of the newest version in pypi_versions."
+    )
     authors: list[str] = Field(
         description="Author names: the author field, else the names in author_email."
     )
@@ -121,7 +139,11 @@ class PluginCard(BaseModel):
     )
     reads: list[str] = Field(description="Reader filename patterns.")
     writes: list[str] = Field(description="Writer filename extensions.")
-    pypi_versions: list[str] = Field(description="Releases on PyPI, newest first.")
+    pypi_versions: list[str] = Field(
+        description="Releases on PyPI that have the napari classifier and aren't "
+        "yanked, newest first. A package's earlier releases may not be plugins; "
+        "the record's releases list them all."
+    )
     conda_versions: list[str] = Field(
         description="Releases on conda-forge, newest first."
     )
@@ -160,6 +182,17 @@ class PluginRecord(PluginCard):
     conda_maintainers: list[str] = Field(
         description="GitHub users in the feedstock's recipe-maintainers."
     )
+    conda_teams: list[str] = Field(
+        description='GitHub teams in the recipe-maintainers, e.g. "conda-forge/napari".'
+    )
+    releases: list[Release] = Field(
+        description="Every release on PyPI that has files, pre-releases and "
+        "yanked ones included, newest upload first."
+    )
+    conda_releases: list[CondaRelease] = Field(
+        description="Every version that can be installed from conda-forge, "
+        "newest upload first (anaconda.org's files, without those labelled broken)."
+    )
     metadata: PackageMetadata | None = Field(
         description="The latest release's core metadata, as npe2 reads it, "
         "without the description."
@@ -174,7 +207,46 @@ def _upload_date(pypi: dict, version: str) -> date | None:
     files = pypi.get("releases", {}).get(version) or []
     if not files:
         return None
-    return date.fromisoformat(files[0]["upload_time"][:10])
+    return _when(files[0].get("upload_time_iso_8601") or files[0]["upload_time"]).date()
+
+
+def _when(text: str) -> datetime:
+    """An upload time from PyPI or anaconda.org, in UTC."""
+    moment = datetime.fromisoformat(text.replace("Z", "+00:00"))
+    return (
+        moment.replace(tzinfo=UTC) if moment.tzinfo is None else moment.astimezone(UTC)
+    )
+
+
+def _releases(pypi: dict, plugin_versions: list[str]) -> list[Release]:
+    napari = set(plugin_versions)
+    releases = [
+        Release(
+            version=version,
+            uploaded=min(
+                _when(f.get("upload_time_iso_8601") or f["upload_time"]) for f in files
+            ),
+            yanked=all(f.get("yanked", False) for f in files),
+            napari=version in napari,
+        )
+        for version, files in (pypi.get("releases") or {}).items()
+        if files
+    ]
+    return sorted(releases, key=lambda r: r.uploaded, reverse=True)
+
+
+def _conda_releases(conda: dict) -> list[CondaRelease]:
+    """Like ``_releases``, for conda-forge. ``files`` can hold files that are
+    not in the channel; ``versions`` lists only those that are."""
+    listed = set(conda.get("versions") or [])
+    first: dict[str, datetime] = {}
+    for file in conda.get("files") or []:
+        version = file.get("version")
+        if version in listed and "broken" not in (file.get("labels") or []):
+            moment = _when(file["upload_time"])
+            first[version] = min(first.get(version, moment), moment)
+    releases = [CondaRelease(version=v, uploaded=t) for v, t in first.items()]
+    return sorted(releases, key=lambda r: r.uploaded, reverse=True)
 
 
 def _authors(meta: dict) -> list[str]:
@@ -390,6 +462,9 @@ def build_record(
         extras=_extras(meta or info),
         conda_feedstock=feedstock.get("name"),
         conda_maintainers=feedstock.get("maintainers") or [],
+        conda_teams=feedstock.get("teams") or [],
+        releases=_releases(pypi, pypi_versions),
+        conda_releases=_conda_releases(conda),
         requires_python=meta.get("requires_python") or info.get("requires_python"),
         requirements=meta.get("requires_dist") or info.get("requires_dist") or [],
         operating_systems=[
