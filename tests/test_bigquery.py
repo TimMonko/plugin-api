@@ -54,6 +54,19 @@ def test_a_full_query_replaces_what_was_found():
     assert new["full"] == NOW.isoformat()
 
 
+def test_a_run_that_finds_nothing_new_is_saved_once_a_day():
+    old = state(NOW - timedelta(days=3), NOW - timedelta(hours=2))
+    same = bigquery._merge(old, {}, NOW - timedelta(days=2), NOW)
+    assert not bigquery._worth_saving(old, same)
+    later = bigquery._merge(old, {}, NOW, NOW + timedelta(hours=22))
+    assert bigquery._worth_saving(old, later)
+    found = bigquery._merge(old, {"napari-new": {"1.0"}}, NOW, NOW)
+    assert bigquery._worth_saving(old, found)
+    full = bigquery._merge(old, {"napari-foo": {"0.2", "0.1"}}, None, NOW)
+    assert bigquery._worth_saving(old, full)
+    assert bigquery._worth_saving(None, full)
+
+
 def test_denied_users_match_any_owner_case_blind():
     info = {
         "ownership": {

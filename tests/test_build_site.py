@@ -28,6 +28,7 @@ def site(tmp_path):
         "github/Napari_Foo.json": {},
         "bigquery.json": {},
         "etags.json": {},
+        "github-fetched.json": {},
     }
     for rel, data in files.items():
         path = public / rel
@@ -71,6 +72,7 @@ def test_route_is_a_file(site, path):
 def test_fetch_state_is_not_published(site):
     assert not (site / "bigquery.json").exists()
     assert not (site / "etags.json").exists()
+    assert not (site / "github-fetched.json").exists()
 
 
 def test_api_aliases_match_public(site):

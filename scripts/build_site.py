@@ -36,7 +36,12 @@ import records  # noqa: E402
 
 # Files in public/ that are also served under /api/<route>.
 # The fetch's own bookkeeping in public/, not part of the API.
-FETCH_STATE = {"bigquery.json", "etags.json", "conda-shards.json"}
+FETCH_STATE = {
+    "bigquery.json",
+    "etags.json",
+    "conda-shards.json",
+    "github-fetched.json",
+}
 API_ALIASES = {
     "index.json": "plugins",
     "extended_summary.json": "extended_summary",

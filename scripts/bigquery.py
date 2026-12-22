@@ -39,6 +39,9 @@ STATE = PUBLIC / "bigquery.json"
 # 304 Not Modified for a package that hasn't changed, and the saved copy is used.
 ETAGS = PUBLIC / "etags.json"
 FULL_EVERY = timedelta(days=7)
+# A run that finds nothing new leaves bigquery.json alone, so it makes no
+# commit in the data repository, unless the file is older than this.
+SAVE_EVERY = timedelta(days=1)
 # BigQuery's copy of PyPI runs about an hour behind; a missed day or two of
 # runs is covered as well.
 OVERLAP = timedelta(days=2)
@@ -121,6 +124,16 @@ def _merge(state: dict | None, found: dict[str, set[str]], since, now) -> dict:
             for name, versions in sorted(packages.items())
         },
     }
+
+
+def _worth_saving(old: dict | None, new: dict) -> bool:
+    """Whether the new bigquery.json says more than a later query time."""
+    if old is None or old["packages"] != new["packages"] or old["full"] != new["full"]:
+        return True
+    age = datetime.fromisoformat(new["queried"]) - datetime.fromisoformat(
+        old["queried"]
+    )
+    return age >= SAVE_EVERY
 
 
 def _find_by_classifier(classifier: str) -> tuple[dict[str, list[str]], dict]:
@@ -280,7 +293,8 @@ def main():
         "denied": dict(sorted(denied.items())),
     }
     (PUBLIC / "classifiers.json").write_text(json.dumps(output, indent=2))
-    STATE.write_text(json.dumps(state, indent=2))
+    if _worth_saving(json.loads(STATE.read_text()) if STATE.exists() else None, state):
+        STATE.write_text(json.dumps(state, indent=2))
     ETAGS.write_text(json.dumps(dict(sorted(etags.items())), indent=2))
 
 
