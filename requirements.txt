@@ -7,3 +7,5 @@ markdown-it-py[linkify]>=4.1  # alerts
 mdit-py-plugins
 nh3
 pygments
+msgpack  # conda-forge's sharded repodata
+zstandard
