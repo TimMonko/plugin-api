@@ -35,6 +35,8 @@ sys.path.insert(0, str(Path(__file__).parent))
 import records  # noqa: E402
 
 # Files in public/ that are also served under /api/<route>.
+# The fetch's own bookkeeping in public/, not part of the API.
+FETCH_STATE = {"bigquery.json", "etags.json", "conda-shards.json"}
 API_ALIASES = {
     "index.json": "plugins",
     "extended_summary.json": "extended_summary",
@@ -101,6 +103,8 @@ def build_site(public_dir: Path, site_dir: Path) -> int:
 
     for source in sorted(public_dir.rglob("*.json")):
         rel = source.relative_to(public_dir)
+        if rel.as_posix() in FETCH_STATE:
+            continue
         write(site_dir / rel, source)
         if len(rel.parts) == 1 and rel.name in API_ALIASES:
             write(api_dir / API_ALIASES[rel.name], source)

@@ -62,3 +62,52 @@ def test_denied_users_match_any_owner_case_blind():
     }
     assert bigquery._is_denied(info, {"hans474"})
     assert not bigquery._is_denied({"ownership": {}}, {"hans474"})
+
+
+class FakeResponse:
+    def __init__(self, body, etag):
+        self.body, self.headers = body, {"ETag": etag}
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+    def read(self, *args):
+        return self.body
+
+
+def test_an_unchanged_package_costs_a_304(tmp_path, monkeypatch):
+    import json
+    from urllib.error import HTTPError
+
+    monkeypatch.setattr(bigquery, "PYPI_DIR", tmp_path)
+    sent = []
+
+    def first(request, timeout):
+        sent.append(request.get_header("If-none-match"))
+        return FakeResponse(
+            b'{"info": {"name": "napari-foo"}, "releases": {}}', '"abc"'
+        )
+
+    monkeypatch.setattr(bigquery, "urlopen", first)
+    etags = {}
+    name, info, fresh = bigquery._fetch_package_info("napari-foo", etags)
+    assert (info["info"]["name"], fresh, etags) == (
+        "napari-foo",
+        True,
+        {"napari-foo": '"abc"'},
+    )
+
+    def second(request, timeout):
+        sent.append(request.get_header("If-none-match"))
+        raise HTTPError(request.full_url, 304, "Not Modified", {}, None)
+
+    monkeypatch.setattr(bigquery, "urlopen", second)
+    name, info, fresh = bigquery._fetch_package_info("napari-foo", etags)
+    assert sent == [None, '"abc"']
+    assert (info, fresh) == (
+        json.loads((tmp_path / "napari-foo.json").read_text()),
+        True,
+    )

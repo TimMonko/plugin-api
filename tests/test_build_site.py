@@ -26,6 +26,8 @@ def site(tmp_path):
         "pypi/napari-foo.json": {"info": {"name": "napari-foo"}, "releases": {}},
         "conda/napari-foo.json": {"name": "napari-foo"},
         "github/Napari_Foo.json": {},
+        "bigquery.json": {},
+        "etags.json": {},
     }
     for rel, data in files.items():
         path = public / rel
@@ -64,6 +66,11 @@ def site(tmp_path):
 )
 def test_route_is_a_file(site, path):
     assert (site / path).is_file()
+
+
+def test_fetch_state_is_not_published(site):
+    assert not (site / "bigquery.json").exists()
+    assert not (site / "etags.json").exists()
 
 
 def test_api_aliases_match_public(site):

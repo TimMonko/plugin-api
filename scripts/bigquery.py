@@ -25,7 +25,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 
 from google.cloud import bigquery
 from packaging.utils import canonicalize_name
@@ -35,6 +35,9 @@ PUBLIC = Path(__file__).parent.parent / "public"
 PYPI_DIR = PUBLIC / "pypi"
 DENYLIST = Path(__file__).parent.parent / "denylist.toml"
 STATE = PUBLIC / "bigquery.json"
+# PyPI's ETag for each package's JSON, as last fetched: sent back, PyPI answers
+# 304 Not Modified for a package that hasn't changed, and the saved copy is used.
+ETAGS = PUBLIC / "etags.json"
 FULL_EVERY = timedelta(days=7)
 # BigQuery's copy of PyPI runs about an hour behind; a missed day or two of
 # runs is covered as well.
@@ -140,21 +143,30 @@ def _previous_package_info(normalized_name: str) -> dict | None:
 
 
 def _fetch_package_info(
-    normalized_name: str, attempts: int = 4
+    normalized_name: str, etags: dict[str, str], attempts: int = 4
 ) -> tuple[str, dict | None, bool]:
     """Fetch a package's PyPI JSON, as (name, info, fresh).
 
     Network errors and HTTP 5xx are retried. If PyPI still can't be reached,
     the copy saved by the last run is used instead (fresh is False), so one
     bad request doesn't stop the index. A 404 returns {}: the package is gone.
+    With a known ETag, an unchanged package costs a 304 and the saved copy.
     """
     url = f"https://pypi.org/pypi/{normalized_name}/json"
+    saved = PYPI_DIR / f"{normalized_name}.json"
+    headers = {}
+    if normalized_name in etags and saved.exists():
+        headers["If-None-Match"] = etags[normalized_name]
     for attempt in range(1, attempts + 1):
         try:
-            with urlopen(url, timeout=30) as f:
+            with urlopen(Request(url, headers=headers), timeout=30) as f:
                 info = json.load(f)
+                etag = f.headers.get("ETag")
         except HTTPError as e:
+            if e.code == 304:
+                return normalized_name, _previous_package_info(normalized_name), True
             if e.code == 404:
+                etags.pop(normalized_name, None)
                 return normalized_name, {}, True
             error = f"HTTP {e.code}"
             if e.code < 500:
@@ -163,8 +175,9 @@ def _fetch_package_info(
             # dropped connections, timeouts and SSL errors are transient
             error = str(e)
         else:
-            path = PYPI_DIR / f"{normalized_name}.json"
-            path.write_text(json.dumps(info, indent=2))
+            saved.write_text(json.dumps(info, indent=2))
+            if etag:
+                etags[normalized_name] = etag
             return normalized_name, info, True
         if attempt < attempts:
             print(f"  ↻ retrying {normalized_name}: {error}", file=sys.stderr)
@@ -201,6 +214,7 @@ def main():
     withdrawn = {}
     deleted = {}
     denied = {}
+    etags = json.loads(ETAGS.read_text()) if ETAGS.exists() else {}
 
     with ThreadPoolExecutor() as pool:
         icon = {
@@ -212,7 +226,8 @@ def main():
         }
         stale = []
         for normalized_name, info, fresh in pool.map(
-            _fetch_package_info, all_packages_with_classifier
+            lambda name: _fetch_package_info(name, etags),
+            all_packages_with_classifier,
         ):
             if not fresh:
                 stale.append(normalized_name)
@@ -266,6 +281,7 @@ def main():
     }
     (PUBLIC / "classifiers.json").write_text(json.dumps(output, indent=2))
     STATE.write_text(json.dumps(state, indent=2))
+    ETAGS.write_text(json.dumps(dict(sorted(etags.items())), indent=2))
 
 
 if __name__ == "__main__":
