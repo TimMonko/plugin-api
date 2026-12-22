@@ -203,7 +203,16 @@ class PluginRecord(PluginCard):
     )
     readme_html: str = Field(
         description="The PyPI description rendered to sanitized HTML, without its "
-        "first heading; code is highlighted with Pygments' classes."
+        "first heading; code is highlighted with Pygments' classes. For showing."
+    )
+    readme: str = Field(
+        description="The PyPI description as written, for reading rather than "
+        "showing: it keeps what readme_html leaves out (comments, link "
+        "definitions, raw HTML). Never insert it into a page unsanitized."
+    )
+    readme_content_type: str | None = Field(
+        description='Its declared type, e.g. "text/markdown"; reStructuredText '
+        "or plain text if none."
     )
 
 
@@ -435,6 +444,7 @@ def build_record(
     )
 
     repository = _repository(info, meta)
+    readme = meta.get("description") or info.get("description") or ""
     links = _links(name, info, repository)
     conda_versions = summary.get("conda_versions") or []
     latest_pypi = _newest(pypi_versions, stable=True)
@@ -482,10 +492,10 @@ def build_record(
         themes=themes,
         categories=manifest.get("categories") or [],
         metadata=_metadata(name, manifest),
-        readme_html=render_readme(
-            meta.get("description") or info.get("description") or "",
-            repository,
-        ),
+        readme_html=render_readme(readme, repository),
+        readme=readme,
+        readme_content_type=meta.get("description_content_type")
+        or info.get("description_content_type"),
     )
 
 

@@ -131,6 +131,7 @@ def test_cards_hold_only_card_fields(tmp_path):
 
 def test_readme_is_rendered_against_the_repository(record):
     assert record.readme_html == "<p>A long README</p>\n"
+    assert record.readme == "# napari-foo\n\nA long README"  # as written
     record = records.build_record(
         SUMMARY,
         {
