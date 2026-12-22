@@ -1,5 +1,6 @@
 import json
 import sys
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
@@ -89,5 +90,18 @@ def test_a_failed_fetch_keeps_the_old_copy_and_tries_again(
 
     monkeypatch.setattr(conda_forge, "get", down)
     assert conda_forge.fetch(["napari-foo"], tmp_path)["napari-foo"] == saved
-    hashes = json.loads((tmp_path / "conda-shards.json").read_text())
+    hashes = json.loads((tmp_path / "conda-shards.json").read_text())["packages"]
     assert hashes["napari-foo"] == {"noarch": "aa"}  # so the next run asks again
+
+
+def test_every_package_is_fetched_again_once_a_week(remote, tmp_path):
+    calls, state = remote
+    (tmp_path / "conda").mkdir()
+    data = conda_forge.fetch(["napari-foo"], tmp_path)
+    (tmp_path / "conda" / "napari-foo.json").write_text(json.dumps(data["napari-foo"]))
+    state_file = tmp_path / "conda-shards.json"
+    saved = json.loads(state_file.read_text())
+    week_ago = datetime.now(UTC) - timedelta(days=7)
+    state_file.write_text(json.dumps({**saved, "refreshed": week_ago.isoformat()}))
+    conda_forge.fetch(["napari-foo"], tmp_path)
+    assert len(calls) == 2

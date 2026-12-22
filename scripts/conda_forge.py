@@ -8,7 +8,8 @@ shard, a small file with that package's records from the patched repodata. So:
   no name is guessed against anaconda.org;
 - a package's shard hashes change only when its files do, so anaconda.org is
   asked again only about packages that changed since the last run
-  (conda-shards.json keeps the hashes);
+  (conda-shards.json keeps the hashes), and about every package once every
+  REFRESH_EVERY, which keeps its total download count current;
 - a changed package's shards give the patched ``depends`` and ``constrains``
   of each file, which anaconda.org's own copy lacks.
 
@@ -21,6 +22,7 @@ import re
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin
@@ -31,6 +33,7 @@ import zstandard
 
 CHANNEL = "https://conda.anaconda.org/conda-forge"
 SUBDIRS = ("noarch", "linux-64", "osx-64", "osx-arm64", "win-64")
+REFRESH_EVERY = timedelta(days=7)
 ANACONDA_ORG = "https://api.anaconda.org/package/conda-forge/{package}"
 HEADERS = {"User-Agent": "plugin-api (https://github.com/napari/plugin-api)"}
 # Where each platform's shards are, from its index's shards_base_url.
@@ -145,7 +148,14 @@ def fetch(pypi_names: list[str], public: Path) -> dict[str, dict]:
     from packaging.utils import canonicalize_name
 
     state_file = public / "conda-shards.json"
-    old_hashes = json.loads(state_file.read_text()) if state_file.exists() else {}
+    state = json.loads(state_file.read_text()) if state_file.exists() else {}
+    now = datetime.now(UTC)
+    refreshed = state.get("refreshed")
+    if refreshed is None or now - datetime.fromisoformat(refreshed) >= REFRESH_EVERY:
+        print("conda: asking anaconda.org about every package")
+        old_hashes, refreshed = {}, now.isoformat()
+    else:
+        old_hashes = state["packages"]
     hashes = hashes_by_package(shard_indexes())
     names = {pypi: conda_name(pypi, hashes) for pypi in pypi_names}
     failed: set[str] = set()
@@ -174,5 +184,9 @@ def fetch(pypi_names: list[str], public: Path) -> dict[str, dict]:
         for n in names.values()
         if n is not None and (n not in failed or n in old_hashes)
     }
-    state_file.write_text(json.dumps(dict(sorted(kept.items())), indent=2))
+    state_file.write_text(
+        json.dumps(
+            {"refreshed": refreshed, "packages": dict(sorted(kept.items()))}, indent=2
+        )
+    )
     return result
