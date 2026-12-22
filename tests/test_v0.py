@@ -2,9 +2,9 @@
 these files and will never be updated, so a change here breaks them.
 
 Run on every fetch before the data is published (with test_output.py), and
-on the latest snapshot in CI. A new fact belongs in the v1 record
-(scripts/records.py), not here. If v0 truly must change, change this test in
-the same pull request, so the break is visible in review.
+on the latest snapshot in CI. A new fact belongs in /api/v1/, not here. If v0
+truly must change, change this test in the same pull request, so the break is
+visible in review.
 """
 
 import json

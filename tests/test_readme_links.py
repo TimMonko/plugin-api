@@ -8,57 +8,11 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
 
-from readme import Repository, find_repository, render_readme, resolve_readme_url
+from readme import render_readme, resolve_readme_url
+from repository import Repository
 
 REPO = "https://github.com/ndev-kit/ndevio"
 NDEVIO = Repository(REPO)
-
-
-@pytest.mark.parametrize(
-    ("url", "expected"),
-    [
-        ("https://github.com/ndev-kit/ndevio", NDEVIO),
-        ("https://github.com/ndev-kit/ndevio/", NDEVIO),
-        ("https://github.com/ndev-kit/ndevio.git", NDEVIO),
-        ("https://github.com/ndev-kit/ndevio#readme", NDEVIO),
-        ("https://github.com/ndev-kit/ndevio/issues", NDEVIO),
-        # A monorepo package: its README is in the folder.
-        (
-            "https://github.com/biopb/biopb/tree/main/biopb-mcp",
-            Repository("https://github.com/biopb/biopb", "main", "biopb-mcp/"),
-        ),
-        (
-            "https://github.com/o/r/blob/main/pkg/README.md",
-            Repository("https://github.com/o/r", "main", "pkg/"),
-        ),
-        ("https://github.com/sponsors/someone", None),
-        (
-            "https://gitlab.com/someone/plugin",
-            Repository("https://gitlab.com/someone/plugin", gitlab=True),
-        ),
-        (
-            "https://gitlab.pasteur.fr/gletort/napari-3dtimereg/issues",
-            Repository(
-                "https://gitlab.pasteur.fr/gletort/napari-3dtimereg", gitlab=True
-            ),
-        ),
-        (
-            "https://gitlab.cs.fau.de/xo04syge/mclabel/-/blob/main/README.md",
-            Repository(
-                "https://gitlab.cs.fau.de/xo04syge/mclabel", "main", gitlab=True
-            ),
-        ),
-        ("https://plugin.example.org/docs", None),
-        (None, None),
-    ],
-)
-def test_find_repository(url, expected):
-    assert find_repository([url]) == expected
-
-
-def test_find_repository_takes_the_first_that_names_one():
-    urls = ["https://docs.example.org", None, "https://github.com/o/r/issues"]
-    assert find_repository(urls) == Repository("https://github.com/o/r")
 
 
 @pytest.mark.parametrize(
@@ -78,30 +32,6 @@ def test_find_repository_takes_the_first_that_names_one():
 )
 def test_resolve_readme_url(url, kind, expected):
     assert resolve_readme_url(url, NDEVIO, kind) == expected
-
-
-def test_a_folder_resolves_next_to_the_readme():
-    package = Repository("https://github.com/o/r", "main", "pkg/")
-    assert (
-        package.url("docs/a.md", "blob")
-        == "https://github.com/o/r/blob/main/pkg/docs/a.md"
-    )
-    assert (
-        package.url("../LICENSE", "blob") == "https://github.com/o/r/blob/main/LICENSE"
-    )
-    # From the repository's root, as GitHub resolves it.
-    assert (
-        package.url("/demo/x.ipynb", "blob")
-        == "https://github.com/o/r/blob/main/demo/x.ipynb"
-    )
-
-
-def test_gitlab_urls():
-    gitlab = Repository("https://gitlab.com/g/p", gitlab=True)
-    assert (
-        gitlab.url("img/a.png", "raw") == "https://gitlab.com/g/p/-/raw/HEAD/img/a.png"
-    )
-    assert gitlab.url("LICENSE", "blob") == "https://gitlab.com/g/p/-/blob/HEAD/LICENSE"
 
 
 def test_markdown_links_and_images_point_at_the_repo():

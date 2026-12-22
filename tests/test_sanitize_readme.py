@@ -7,7 +7,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parent.parent / "scripts"))
 
-from readme import Repository, render_readme
+from readme import render_readme
+from repository import Repository
 
 REPO = Repository("https://github.com/someone/plugin")
 

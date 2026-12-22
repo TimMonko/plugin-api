@@ -124,3 +124,17 @@ def test_an_unchanged_package_costs_a_304(tmp_path, monkeypatch):
         json.loads((tmp_path / "napari-foo.json").read_text()),
         True,
     )
+
+
+def test_a_package_pypi_cannot_serve_keeps_the_last_runs_copy(tmp_path, monkeypatch):
+    monkeypatch.setattr(bigquery, "PYPI_DIR", tmp_path)
+    monkeypatch.setattr(bigquery.time, "sleep", lambda seconds: None)
+    (tmp_path / "napari-foo.json").write_text('{"info": {"name": "napari-foo"}}')
+
+    def unreachable(*args, **kwargs):
+        raise OSError("connection reset")
+
+    monkeypatch.setattr(bigquery, "urlopen", unreachable)
+    name, info, fresh = bigquery._fetch_package_info("napari-foo", {})
+    assert (info, fresh) == ({"info": {"name": "napari-foo"}}, False)
+    assert bigquery._fetch_package_info("napari-new", {}) == ("napari-new", None, False)

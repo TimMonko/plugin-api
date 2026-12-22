@@ -27,7 +27,7 @@ import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-USER_AGENT = "npe2api-parity-check"
+USER_AGENT = "plugin-api-parity-check"
 
 FIXED_ROUTES = [
     "/api/plugins",

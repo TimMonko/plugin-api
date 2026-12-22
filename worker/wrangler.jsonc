@@ -1,25 +1,25 @@
-// Cloudflare configuration for the npe2api Worker.
+// Cloudflare configuration for the plugin-api Worker.
 // Docs: https://developers.cloudflare.com/workers/static-assets/
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "npe2api",
+  "name": "plugin-api",
   "main": "src/index.js",
   "compatibility_date": "2026-11-01",
   "assets": {
-    // Built by `python scripts/build_site.py` from the data branch.
+    // Built by `python scripts/build_site.py` from the data in public/.
     "directory": "../site",
     "binding": "ASSETS",
     // Files are served without running the Worker. Only a request that
     // matches no file reaches src/index.js.
     "not_found_handling": "none"
   },
-  // The hostnames are attached in the Cloudflare dashboard or here once the
-  // DNS zones are confirmed (napari-plans: canonical hostname ticket).
+  // Uncomment when this replaces npe2api. Both domains' DNS must be on the same
+  // Cloudflare account; deploying then creates the records and certificates.
   // "routes": [
   //   { "pattern": "api.napari.org", "custom_domain": true },
   //   { "pattern": "api.napari-hub.org", "custom_domain": true }
   // ],
-  // npe2api.<account>.workers.dev, and pr-<number>-npe2api.<account>.workers.dev
+  // plugin-api.<account>.workers.dev, and pr-<number>-plugin-api.<account>.workers.dev
   // for previews uploaded from pull requests.
   "workers_dev": true,
   "preview_urls": true,

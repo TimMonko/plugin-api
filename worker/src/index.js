@@ -1,4 +1,4 @@
-// The npe2api Worker.
+// The plugin-api Worker.
 //
 // Cloudflare serves every file in site/ directly, without running this code
 // (see scripts/build_site.py). This Worker only runs when a request matches

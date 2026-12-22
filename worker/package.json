@@ -1,5 +1,5 @@
 {
-  "name": "npe2api-worker",
+  "name": "plugin-api-worker",
   "private": true,
   "type": "module",
   "scripts": {

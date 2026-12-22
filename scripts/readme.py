@@ -17,10 +17,8 @@ from __future__ import annotations
 
 import logging
 import re
-from collections.abc import Iterable
-from dataclasses import dataclass
 from html import escape
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urlsplit
 
 import nh3
 from markdown_it import MarkdownIt
@@ -29,6 +27,7 @@ from pygments import highlight
 from pygments.formatters import HtmlFormatter
 from pygments.lexers import PythonLexer, get_lexer_by_name
 from pygments.util import ClassNotFound
+from repository import Repository
 
 FALLBACK_LEXER = PythonLexer()
 MISSING_LEXERS = [
@@ -94,84 +93,6 @@ def _code_block_plugin(md):
         return _highlight_code(tokens[idx].content, "", {})
 
     md.renderer.rules["code_block"] = _render_code_block
-
-
-@dataclass(frozen=True)
-class Repository:
-    """Where a README's relative URLs point: a repository, a ref, and the
-    folder the README is in (a monorepo's package, or the root)."""
-
-    root: str
-    ref: str = "HEAD"
-    folder: str = ""
-    gitlab: bool = False
-
-    @property
-    def page(self) -> str:
-        """The repository's web page: its root, or the README's folder."""
-        if not self.folder:
-            return self.root
-        return f"{self.root}{'/-' if self.gitlab else ''}/tree/{self.ref}/{self.folder}"
-
-    def url(self, path: str, kind: str) -> str:
-        """The repository's URL for a README path; kind is "blob" (GitHub's
-        page for a file, for links) or "raw" (the file itself, for images).
-        A path starting with "/" is from the repository's root, as on GitHub."""
-        base = f"{self.root}{'/-' if self.gitlab else ''}/{kind}/{self.ref}/"
-        if path.startswith("/"):
-            return urljoin(base, path.lstrip("/"))
-        return urljoin(base + self.folder, path)
-
-
-# github.com/<owner>/<repo>, then nothing, a page of the repository
-# (issues, ...), or a file or folder (/tree/<ref>/<path>, /blob/<ref>/<path>).
-_GITHUB = re.compile(
-    r"https?://(?:www\.)?github\.com/(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+?)(?:\.git)?"
-    r"(?:/(?P<kind>tree|blob)/(?P<ref>[^/?#]+)(?P<path>/[^?#]*)?"
-    r"|/(?:issues|pulls|wiki|discussions|releases)\b[^?#]*)?/?(?:[?#].*)?$"
-)
-# Any GitLab (gitlab.com or an institute's own): <host>/<group>/.../<project>.
-_GITLAB = re.compile(
-    r"https?://(?P<host>[^/]*gitlab[^/]*)/(?P<project>(?:[\w.-]+/)+?[\w.-]+?)(?:\.git)?"
-    r"(?:/-/(?P<kind>tree|blob)/(?P<ref>[^/?#]+)(?P<path>/[^?#]*)?"
-    r"|/(?:-/)?issues\b[^?#]*)?/?(?:[?#].*)?$"
-)
-# github.com/<these>/... are GitHub's own pages, not repositories.
-_GITHUB_PAGES = {
-    "orgs",
-    "sponsors",
-    "apps",
-    "marketplace",
-    "topics",
-    "features",
-    "settings",
-}
-
-
-def _folder(kind: str | None, path: str | None) -> str:
-    """The folder a /tree/ or /blob/ URL points into, ending in "/" (or "")."""
-    parts = [p for p in (path or "").split("/") if p]
-    if kind == "blob":
-        parts = parts[:-1]  # a file: its folder
-    return "".join(f"{p}/" for p in parts)
-
-
-def find_repository(urls: Iterable[str | None]) -> Repository | None:
-    """The first URL that names a GitHub or GitLab repository, as a Repository.
-
-    A URL into a folder (github.com/o/r/tree/main/pkg) keeps its ref and
-    folder, so a monorepo package's README resolves next to itself.
-    """
-    for url in urls:
-        url = (url or "").strip()
-        if (m := _GITHUB.match(url)) and m["owner"] not in _GITHUB_PAGES:
-            root = f"https://github.com/{m['owner']}/{m['repo']}"
-            return Repository(root, m["ref"] or "HEAD", _folder(m["kind"], m["path"]))
-        if m := _GITLAB.match(url):
-            root = f"https://{m['host']}/{m['project']}"
-            folder = _folder(m["kind"], m["path"])
-            return Repository(root, m["ref"] or "HEAD", folder, gitlab=True)
-    return None
 
 
 def resolve_readme_url(

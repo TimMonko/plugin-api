@@ -33,5 +33,5 @@ yarn-error.log*
 gha-creds-*.json
 *.pyc
 
-# generated data: a clone of napari/plugin-api-data (see CONTRIBUTING.md)
+# generated data: a clone of napari/plugin-api-data (see docs/data.md)
 /public/
