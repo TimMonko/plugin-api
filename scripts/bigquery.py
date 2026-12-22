@@ -6,14 +6,23 @@ against the PyPI JSON API, which is authoritative for whether the package still
 exists, which versions are yanked, and whether the latest release still has the
 napari classifier.
 
+The query is incremental. The table prunes on upload_time, so asking only for
+files uploaded since the last run reads ~50 MB instead of ~8 GB (checked
+2026-12-22). Candidates found so far are kept in bigquery.json with the time of
+the query; each run adds the files uploaded since then, with OVERLAP to spare.
+A full query runs when there is no bigquery.json, once it is FULL_EVERY old, or
+when BIGQUERY_FULL is set.
+
 Requires Google Cloud credentials, e.g. via GOOGLE_APPLICATION_CREDENTIALS.
 """
 
 import json
+import os
 import sys
 import time
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import urlopen
@@ -25,6 +34,11 @@ from packaging.version import InvalidVersion, Version
 PUBLIC = Path(__file__).parent.parent / "public"
 PYPI_DIR = PUBLIC / "pypi"
 DENYLIST = Path(__file__).parent.parent / "denylist.toml"
+STATE = PUBLIC / "bigquery.json"
+FULL_EVERY = timedelta(days=7)
+# BigQuery's copy of PyPI runs about an hour behind; a missed day or two of
+# runs is covered as well.
+OVERLAP = timedelta(days=2)
 CLASSIFIER = "Framework :: napari"
 # fail the run, rather than publish a stale index, if more packages than this
 # could not be fetched from PyPI
@@ -34,9 +48,10 @@ SELECT
   name,
   ARRAY_AGG(DISTINCT version) AS versions
 FROM `bigquery-public-data.pypi.distribution_metadata`
-WHERE @classifier IN UNNEST(classifiers)
+WHERE @classifier IN UNNEST(classifiers) {since}
 GROUP BY name
 """
+SINCE = "AND upload_time > @since"
 
 
 def _sorted_versions(versions) -> list[str]:
@@ -55,29 +70,65 @@ def _sorted_versions(versions) -> list[str]:
     return sorted(valid, key=Version, reverse=True)
 
 
-def _find_by_classifier(classifier: str) -> dict[str, list[str]]:
-    """Find all packages with a given classifier using the PyPI BigQuery dataset.
-
-    Returns a dictionary with normalized package names as keys and a sorted list
-    of versions as values.
-    """
-    client = bigquery.Client()
-    job_config = bigquery.QueryJobConfig(
-        query_parameters=[
-            bigquery.ScalarQueryParameter("classifier", "STRING", classifier)
-        ]
+def _query(classifier: str, since: datetime | None) -> dict[str, set[str]]:
+    """Packages with the classifier, and their versions, from BigQuery: all of
+    them, or only files uploaded after ``since``. Keyed by normalized name."""
+    params = [bigquery.ScalarQueryParameter("classifier", "STRING", classifier)]
+    if since is not None:
+        params.append(bigquery.ScalarQueryParameter("since", "TIMESTAMP", since))
+    sql = QUERY.format(since=SINCE if since is not None else "")
+    job = bigquery.Client().query(
+        sql, job_config=bigquery.QueryJobConfig(query_parameters=params)
     )
-    rows = client.query(QUERY, job_config=job_config).result()
+    rows = job.result()
+    print(f"BigQuery: {(job.total_bytes_billed or 0) / 1e9:.3f} GB billed")
 
     # the same project may appear under differently-cased/punctuated names
     # across releases, so merge versions by normalized name
     package_versions: dict[str, set[str]] = {}
     for name, versions in rows:
         package_versions.setdefault(canonicalize_name(name), set()).update(versions)
+    return package_versions
 
+
+def _plan(state: dict | None, now: datetime, force_full: bool = False):
+    """What to ask BigQuery: None for a full query, else the time to ask from."""
+    if force_full or not state:
+        return None
+    if now - datetime.fromisoformat(state["full"]) >= FULL_EVERY:
+        return None
+    return datetime.fromisoformat(state["queried"]) - OVERLAP
+
+
+def _merge(state: dict | None, found: dict[str, set[str]], since, now) -> dict:
+    """The new bigquery.json: what a full query found, or the last state plus
+    what an incremental one found."""
+    packages = (
+        {}
+        if since is None
+        else {name: set(versions) for name, versions in state["packages"].items()}
+    )
+    for name, versions in found.items():
+        packages.setdefault(name, set()).update(versions)
     return {
-        name: _sorted_versions(versions) for name, versions in package_versions.items()
+        "queried": now.isoformat(),
+        "full": now.isoformat() if since is None else state["full"],
+        "packages": {
+            name: _sorted_versions(versions)
+            for name, versions in sorted(packages.items())
+        },
     }
+
+
+def _find_by_classifier(classifier: str) -> tuple[dict[str, list[str]], dict]:
+    """All packages with the classifier and their versions, sorted newest
+    first, plus the bigquery.json to save once the run succeeds."""
+    state = json.loads(STATE.read_text()) if STATE.exists() else None
+    now = datetime.now(UTC)
+    since = _plan(state, now, force_full=bool(os.getenv("BIGQUERY_FULL")))
+    print("BigQuery: full query" if since is None else f"BigQuery: files since {since}")
+    new_state = _merge(state, _query(classifier, since), since, now)
+    return new_state["packages"], new_state
 
 
 def _previous_package_info(normalized_name: str) -> dict | None:
@@ -141,7 +192,7 @@ def main():
     PYPI_DIR.mkdir(exist_ok=True, parents=True)
     denylist = tomllib.loads(DENYLIST.read_text(encoding="utf-8"))
     denied_users = {user.lower() for user in denylist["users"]}
-    all_packages_with_classifier = _find_by_classifier(CLASSIFIER)
+    all_packages_with_classifier, state = _find_by_classifier(CLASSIFIER)
     if not all_packages_with_classifier:
         # never overwrite classifiers.json with an empty index
         raise RuntimeError(f"BigQuery returned no packages with {CLASSIFIER!r}")
@@ -214,6 +265,7 @@ def main():
         "denied": dict(sorted(denied.items())),
     }
     (PUBLIC / "classifiers.json").write_text(json.dumps(output, indent=2))
+    STATE.write_text(json.dumps(state, indent=2))
 
 
 if __name__ == "__main__":
