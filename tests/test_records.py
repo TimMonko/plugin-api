@@ -287,6 +287,16 @@ def test_install_facts():
     assert record.conda_teams == ["conda-forge/napari"]
 
 
+def test_pypi_name_keeps_pypis_spelling():
+    record = records.build_record(
+        {**SUMMARY, "normalized_name": "napari-foo", "name": "Napari_Foo"},
+        MANIFEST,
+        PYPI,
+        None,
+    )
+    assert (record.name, record.pypi_name) == ("napari-foo", "Napari_Foo")
+
+
 def test_releases_have_dates(record):
     assert [
         (r.version, r.uploaded.isoformat(), r.yanked, r.napari) for r in record.releases

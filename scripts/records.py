@@ -109,6 +109,10 @@ class PluginCard(BaseModel):
     """What a list of plugins shows and filters on: one entry of plugins.json."""
 
     name: str = Field(description="Normalized PyPI name; the plugin's id.")
+    pypi_name: str = Field(
+        description='The project\'s name as PyPI spells it, e.g. "AlveolEye" or '
+        '"micro-sam" (a wheel\'s own metadata may spell it "micro_sam").'
+    )
     display_name: str = Field(description="From the npe2 manifest, else the name.")
     summary: str = Field(description="PyPI summary of the latest release.")
     version: str = Field(description="Latest release that isn't yanked.")
@@ -437,6 +441,7 @@ def build_record(
     latest_conda = _newest(conda_versions)
     return PluginRecord(
         name=name,
+        pypi_name=summary.get("name") or info.get("name") or name,
         display_name=manifest.get("display_name")
         or summary.get("display_name")
         or name,
