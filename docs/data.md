@@ -72,3 +72,17 @@ packages don't normally disappear from BigQuery. To accept the shorter list, run
 it with `ALLOW_FEWER_PLUGINS=1`.
 
 To ask about everything now, run it with `BIGQUERY_FULL=1`.
+
+## conda-forge: can it be installed with conda?
+
+`scripts/conda_forge.py` finds each plugin's conda-forge package. The two names
+can differ, so it tries the PyPI name as spelled, then lower case with `-`, then
+with `_`.
+
+conda-forge publishes a small index that gives every package a fingerprint.
+Reading it (about 3 MB) shows which packages changed since the last run, kept in
+`conda-shards.json`, and only those are looked up on anaconda.org. All of them
+are looked up once a week.
+
+conda-forge sometimes marks a release as broken. Such a version is listed on
+anaconda.org but can't be installed, so it's left out of `conda_versions`.
