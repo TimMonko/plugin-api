@@ -11,7 +11,6 @@ on:
         description: Accept a list with far fewer plugins than the last one
         type: boolean
         default: false
-  pull_request:
   schedule:
     # Every four hours. A run asks BigQuery only for recent uploads (~0.04 GB;
     # everything, ~8 GB, once a week), and GitHub once a day. That is ~45 GB a
@@ -19,38 +18,40 @@ on:
     # GitHub starts scheduled runs late.
     - cron: 23 */4 * * *
 
+# It takes three jobs, because most plugins are only downloaded, but one without a
+# wheel has to be built, which runs whatever code its author wrote. That happens
+# in a job of its own that has no secrets. No job uses a cache: that job could
+# leave something in it for the others.
+#
+# Started by hand from another branch, it does everything except saving and
+# deploying. Pull requests don't start it: python-test.yml checks those, with
+# the data there is, and preview.yml puts the result on Cloudflare.
+
 # The data repository is <owner>/plugin-api-data: TimMonko's on the fork,
 # napari's here, with no edit. Two runs must never commit to it at once.
 concurrency:
-  group: update-plugin-index-${{ github.event_name == 'pull_request' && github.ref || 'data' }}
+  group: update-plugin-index
   cancel-in-progress: false
 
+permissions:
+  contents: read
+
 jobs:
-  fetch:
-    name: Fetch
+  packages:
+    name: Find packages
     runs-on: ubuntu-latest
-    # Read-only: the data is pushed to <owner>/plugin-api-data with
-    # DATA_DEPLOY_KEY, and Google Cloud uses a key file, not OIDC.
-    permissions:
-      contents: read
 
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           persist-credentials: false
 
-      # The generated JSON lives in <owner>/plugin-api-data. Check it out into
-      # public/, where every script reads and writes it. DATA_DEPLOY_KEY is a
-      # deploy key with write access to that repository only; without it (on
-      # pull requests from forks) the checkout is read-only, which is all a
-      # pull request needs.
-      # The deploy key must stay configured for the push at the end of the job.
       - name: Check out <owner>/plugin-api-data into public/
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2 # zizmor: ignore[artipacked]
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           repository: ${{ github.repository_owner }}/plugin-api-data
           path: public
-          ssh-key: ${{ secrets.DATA_DEPLOY_KEY }}
+          persist-credentials: false
 
       - id: auth
         name: Authenticate to Google Cloud
@@ -72,10 +73,98 @@ jobs:
           BIGQUERY_FULL: ${{ inputs.full && '1' || '' }}
           ALLOW_FEWER_PLUGINS: ${{ inputs.fewer && '1' || '' }}
 
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: packages
+          path: |
+            public/bigquery.json
+            public/classifiers.json
+            public/etags.json
+            public/pypi/
+          retention-days: 1
+
+  manifests:
+    name: Read manifests (no secrets)
+    needs: packages
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - name: Check out <owner>/plugin-api-data into public/
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          repository: ${{ github.repository_owner }}/plugin-api-data
+          path: public
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: packages
+          path: public
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+          activate-environment: true
+          enable-cache: false
+
       # fetch new manifests for new/updated plugins, based on active versions found with bigquery
       - name: Fetch manifests
         run: |
+          uv pip install -r requirements.txt
           python scripts/fetch_manifests.py
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: manifests
+          path: |
+            public/errors.json
+            public/manifest/
+          retention-days: 1
+
+  publish:
+    name: Publish
+    needs: [packages, manifests]
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      # DATA_DEPLOY_KEY can write to the data repository, and nothing else. It
+      # stays configured for the push at the end of the job.
+      - name: Check out <owner>/plugin-api-data into public/
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2 # zizmor: ignore[artipacked]
+        with:
+          repository: ${{ github.repository_owner }}/plugin-api-data
+          path: public
+          ssh-key: ${{ secrets.DATA_DEPLOY_KEY }}
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: fetched
+
+      # Plugins' code may have changed what the other jobs left here, so only the
+      # JSON files we expect are copied: no links, and nothing into public/.git.
+      - name: Add the new data
+        run: |
+          rsync -r --include=/bigquery.json --include=/classifiers.json --include=/etags.json \
+            --include=/pypi/ --include='/pypi/*.json' --exclude='*' fetched/packages/ public/
+          rsync -r --include=/errors.json \
+            --include=/manifest/ --include='/manifest/*.json' --exclude='*' fetched/manifests/ public/
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          python-version: "3.13"
+          activate-environment: true
+          enable-cache: false
+
+      - name: Install dependencies
+        run: uv pip install -r requirements.txt
 
       # validate and re-index plugin versions in case new ones have been
       # retrieved from bigquery
@@ -95,13 +184,34 @@ jobs:
       - name: Validate the data
         run: |
           python -m pytest tests/test_output.py tests/test_v0.py -q
+        env:
+          ALLOW_FEWER_PLUGINS: ${{ inputs.fewer && '1' || '' }}
 
-      # Commit the new data to <owner>/plugin-api-data. Skip on PRs: they only
-      # validate.
+      # Commit the new data to <owner>/plugin-api-data.
       # https://github.com/stefanzweifel/git-auto-commit-action
       - uses: stefanzweifel/git-auto-commit-action@04702edda442b2e678b25b537cec683a1493fcb9 # v7.1.0
-        if: github.event_name != 'pull_request'
+        if: github.ref == 'refs/heads/main'
         with:
           repository: public
           commit_message: '[bot] Update Plugin Index'
           commit_author: github-actions[bot] <github-actions[bot]@users.noreply.github.com>
+
+      - name: Build the static site
+        run: |
+          python scripts/build_site.py --out site
+
+      - uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: "22.x"
+
+      - name: Install wrangler
+        working-directory: worker
+        run: npm ci
+
+      - name: Deploy to Cloudflare
+        if: github.ref == 'refs/heads/main'
+        working-directory: worker
+        run: npx wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
