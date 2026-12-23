@@ -1,21 +1,18 @@
 # plugin-api
 
-[![vercel](https://img.shields.io/github/deployments/napari/npe2api/production?label=vercel&logo=vercel&style=flat-square)](https://api.napari.org)
+The API that tells napari which plugins exist. napari's plugin manager and
+[napari-hub.org](https://napari-hub.org) read it, and so can you: it's plain
+JSON over HTTPS, with no key.
 
-The REST API used by [napari-hub.org](https://napari-hub.org) to query plugins.
+It collects what PyPI, conda-forge, GitHub and each plugin's own manifest say,
+and publishes it as files. There's no database and no server to look after.
 
-The endpoint for the API is: <https://api.napari.org>
+> **Not live yet.** <https://api.napari.org> is still served by
+> [napari/npe2api](https://github.com/napari/npe2api). This repository will
+> replace it, with the same addresses and the same answers.
 
-## Endpoints
-
-| Type             | Endpoint                                                             | Note                                             |
-|------------------|----------------------------------------------------------------------|--------------------------------------------------|
-| Plugin index     | [/api/plugins](https://api.napari.org/api/plugins)                   |                                                  |
-| Summary info     | [/api/extended_summary](https://api.napari.org/api/extended_summary) |                                                  |
-| PyPI information |                                                                      | For an individual plugin: /api/pypi/{pypi_name}  |
-| Conda index      | [/api/conda](https://api.napari.org/api/conda)                       | For an individual plugin: /api/conda/{pypi_name} |
-| Fetch errors     | [/errors.json](https://api.napari.org/errors.json)                   |                                                  |
-| manifests        | For an individual manifest: /api/manifest/{plugin_name}              |                                                  |
+- **How it works, and where to look next:** [docs/index.md](docs/index.md)
+- **Working on it:** [CONTRIBUTING.md](CONTRIBUTING.md)
 
 ## History
 
@@ -34,10 +31,6 @@ In both, `#N` in commit messages was rewritten to `napari/npe2api#N`. Authors,
 dates and messages are otherwise unchanged. Running the script on the same
 npe2api commit gives the same commit IDs. npe2api stays available, archived.
 
-## Contributing
-
-If you are interested in contributing to this repo, see the [CONTRIBUTING.md](./CONTRIBUTING.md) page.
-
 ## Code of conduct
 
-`npe2api` is maintained by the [napari](https://napari.org/) community. The `napari` community has a [Code of Conduct](https://napari.org/dev/community/code_of_conduct.html) that should be honored by everyone who participates in the `napari` community.
+plugin-api is maintained by the [napari](https://napari.org/) community. The napari community has a [Code of Conduct](https://napari.org/dev/community/code_of_conduct.html) that should be honored by everyone who participates in the `napari` community.
