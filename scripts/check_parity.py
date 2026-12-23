@@ -58,6 +58,10 @@ class Answer(NamedTuple):
     body: object  # parsed JSON, or the start of the text
 
 
+def without_downloads(entry: dict) -> dict:
+    return {key: value for key, value in entry.items() if key != "ndownloads"}
+
+
 def fetch(url: str) -> Answer:
     request = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
@@ -68,7 +72,8 @@ def fetch(url: str) -> Answer:
     except OSError as error:
         return Answer(0, "", False, f"no answer: {error}")
     try:
-        content = json.loads(body)
+        # A download count that moves all the time isn't a difference.
+        content = json.loads(body, object_hook=without_downloads)
     except ValueError:
         content = body.decode(errors="replace")[:200]
     cors = headers.get("Access-Control-Allow-Origin") == "*"
@@ -99,6 +104,8 @@ def by_key(body: object) -> dict:
     """An answer about many plugins as {name: what it says}."""
     if isinstance(body, list):
         return {entry.get("normalized_name") or entry["name"]: entry for entry in body}
+    if isinstance(body, dict) and "active" in body:  # classifiers.json
+        return {name: kind for kind in body for name in [*body[kind]]} | body["active"]
     return body if isinstance(body, dict) else {"": body}
 
 
