@@ -156,7 +156,7 @@ if __name__ == "__main__":
             print(f"❌ {normalized_name} - no manifest found.")
             continue
 
-        with manifest_file.open() as f:
+        with manifest_file.open(encoding="utf-8") as f:
             data = json.load(f)
 
         if data.get("visibility", "public") != "public":
