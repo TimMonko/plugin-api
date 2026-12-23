@@ -15,6 +15,12 @@ source .venv/bin/activate      # Windows: .venv\Scripts\activate
 python -m pip install -r requirements.txt ruff
 ```
 
+Then get the data. Most tests don't need it, but building the API does:
+
+```bash
+git clone --depth 1 https://github.com/napari/plugin-api-data public
+```
+
 ## Check your change
 
 ```bash
