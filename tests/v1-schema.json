@@ -1,0 +1,490 @@
+{
+  "$defs": {
+    "CondaRelease": {
+      "properties": {
+        "version": {
+          "title": "Version",
+          "type": "string"
+        },
+        "uploaded": {
+          "description": "Upload time of its first file, UTC.",
+          "format": "date-time",
+          "title": "Uploaded",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "uploaded"
+      ],
+      "title": "CondaRelease",
+      "type": "object"
+    },
+    "Extra": {
+      "properties": {
+        "name": {
+          "title": "Name",
+          "type": "string"
+        },
+        "requirements": {
+          "description": "What the extra adds, with any condition it has, e.g. 'napari<0.6.4; python_version < \"3.11\"'.",
+          "items": {
+            "type": "string"
+          },
+          "title": "Requirements",
+          "type": "array"
+        }
+      },
+      "required": [
+        "name",
+        "requirements"
+      ],
+      "title": "Extra",
+      "type": "object"
+    },
+    "Link": {
+      "properties": {
+        "label": {
+          "title": "Label",
+          "type": "string"
+        },
+        "url": {
+          "title": "Url",
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "pypi",
+            "github",
+            "gitlab",
+            "codeberg",
+            "bitbucket",
+            "website"
+          ],
+          "title": "Kind",
+          "type": "string"
+        }
+      },
+      "required": [
+        "label",
+        "url",
+        "kind"
+      ],
+      "title": "Link",
+      "type": "object"
+    },
+    "Release": {
+      "properties": {
+        "version": {
+          "title": "Version",
+          "type": "string"
+        },
+        "uploaded": {
+          "description": "Upload time of its first file, UTC.",
+          "format": "date-time",
+          "title": "Uploaded",
+          "type": "string"
+        },
+        "yanked": {
+          "description": "Whether every file of it is yanked.",
+          "title": "Yanked",
+          "type": "boolean"
+        },
+        "napari": {
+          "description": "Whether it is in pypi_versions: it has the napari classifier.",
+          "title": "Napari",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "version",
+        "uploaded",
+        "yanked",
+        "napari"
+      ],
+      "title": "Release",
+      "type": "object"
+    }
+  },
+  "description": "Everything about one plugin: plugins/<name>.json.",
+  "properties": {
+    "name": {
+      "description": "Normalized PyPI name; the plugin's id.",
+      "title": "Name",
+      "type": "string"
+    },
+    "pypi_name": {
+      "description": "The project's name as PyPI spells it, e.g. \"AlveolEye\" or \"micro-sam\" (a wheel's own metadata may spell it \"micro_sam\").",
+      "title": "Pypi Name",
+      "type": "string"
+    },
+    "display_name": {
+      "description": "From the npe2 manifest, else the name.",
+      "title": "Display Name",
+      "type": "string"
+    },
+    "summary": {
+      "description": "PyPI summary of the latest release.",
+      "title": "Summary",
+      "type": "string"
+    },
+    "version": {
+      "description": "Newest release that isn't yanked. A pre-release only if there is nothing else.",
+      "title": "Version",
+      "type": "string"
+    },
+    "first_released": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The earliest upload date in pypi_versions.",
+      "title": "First Released"
+    },
+    "last_updated": {
+      "anyOf": [
+        {
+          "format": "date",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The latest upload date in pypi_versions, which can be a pre-release's.",
+      "title": "Last Updated"
+    },
+    "authors": {
+      "description": "Author names: the ones in the author field, then any others in author_email.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Authors",
+      "type": "array"
+    },
+    "license": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "SPDX license expression if declared, else a short form of the license field.",
+      "title": "License"
+    },
+    "links": {
+      "description": "PyPI, then the repository (kind github, gitlab, codeberg or bitbucket) if any project URL names one (a source URL first, else e.g. a bug tracker's; a monorepo package links to its folder), then the homepage if declared and not the repository.",
+      "items": {
+        "$ref": "#/$defs/Link"
+      },
+      "title": "Links",
+      "type": "array"
+    },
+    "plugin_types": {
+      "items": {
+        "enum": [
+          "reader",
+          "writer",
+          "widget",
+          "sample_data",
+          "theme"
+        ],
+        "type": "string"
+      },
+      "title": "Plugin Types",
+      "type": "array"
+    },
+    "python_versions": {
+      "description": "The Python versions it says it supports, for showing and filtering: those its classifiers name and requires_python allows, else those requires_python allows that were out when it was released.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Python Versions",
+      "type": "array"
+    },
+    "requires_python": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What pip enforces, as declared, e.g. \">=3.10\": to check against the Python someone has.",
+      "title": "Requires Python"
+    },
+    "operating_systems": {
+      "description": "What its classifiers say it runs on: all three for \"OS Independent\", macOS and Linux for \"POSIX\" or \"Unix\". Empty if it doesn't say.",
+      "items": {
+        "enum": [
+          "Windows",
+          "macOS",
+          "Linux"
+        ],
+        "type": "string"
+      },
+      "title": "Operating Systems",
+      "type": "array"
+    },
+    "reads": {
+      "description": "Reader filename patterns, as declared, e.g. \"*.TIF\". napari matches files against these.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Reads",
+      "type": "array"
+    },
+    "writes": {
+      "description": "Writer filename extensions, as declared, e.g. \".tif\".",
+      "items": {
+        "type": "string"
+      },
+      "title": "Writes",
+      "type": "array"
+    },
+    "read_formats": {
+      "description": "The file formats in reads, e.g. \".tif\": lower case, without patterns that name no format (a bare *, a folder, a web address).",
+      "items": {
+        "type": "string"
+      },
+      "title": "Read Formats",
+      "type": "array"
+    },
+    "write_formats": {
+      "description": "The file formats in writes, written the same way.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Write Formats",
+      "type": "array"
+    },
+    "pypi_versions": {
+      "description": "Releases on PyPI that have the napari classifier and aren't yanked, newest first. A package's earlier releases may not be plugins; the record's releases list them all.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Pypi Versions",
+      "type": "array"
+    },
+    "conda_versions": {
+      "description": "Releases on conda-forge, newest first.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Conda Versions",
+      "type": "array"
+    },
+    "conda_name": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The conda package as \"channel/name\", if there is one.",
+      "title": "Conda Name"
+    },
+    "latest_pypi": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Newest release on PyPI that isn't a pre-release.",
+      "title": "Latest Pypi"
+    },
+    "latest_conda": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Newest release on conda-forge.",
+      "title": "Latest Conda"
+    },
+    "conda_current": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Whether conda-forge has latest_pypi, or is less than 10 days late: counted from the first release it's missing, not the newest. None if the plugin isn't on conda-forge.",
+      "title": "Conda Current"
+    },
+    "extras": {
+      "description": "Optional dependencies a user can install, as plugin[extra]: provides-extra without the development ones (tests, docs, dev, ...).",
+      "items": {
+        "$ref": "#/$defs/Extra"
+      },
+      "title": "Extras",
+      "type": "array"
+    },
+    "requirements": {
+      "description": "What a plain install requires: requires-dist without the requirements of an extra.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Requirements",
+      "type": "array"
+    },
+    "widgets": {
+      "description": "Widget display names.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Widgets",
+      "type": "array"
+    },
+    "sample_data": {
+      "description": "Sample data display names.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Sample Data",
+      "type": "array"
+    },
+    "themes": {
+      "description": "Theme labels.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Themes",
+      "type": "array"
+    },
+    "categories": {
+      "description": "Categories in the npe2 manifest.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Categories",
+      "type": "array"
+    },
+    "conda_feedstock": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The conda-forge feedstock that builds the package.",
+      "title": "Conda Feedstock"
+    },
+    "conda_maintainers": {
+      "description": "GitHub users in the feedstock's recipe-maintainers.",
+      "items": {
+        "type": "string"
+      },
+      "title": "Conda Maintainers",
+      "type": "array"
+    },
+    "conda_teams": {
+      "description": "GitHub teams in the recipe-maintainers, e.g. \"conda-forge/napari\".",
+      "items": {
+        "type": "string"
+      },
+      "title": "Conda Teams",
+      "type": "array"
+    },
+    "releases": {
+      "description": "Every release on PyPI that has files, pre-releases and yanked ones included, newest upload first.",
+      "items": {
+        "$ref": "#/$defs/Release"
+      },
+      "title": "Releases",
+      "type": "array"
+    },
+    "conda_releases": {
+      "description": "Every version that can be installed from conda-forge, newest upload first (anaconda.org's files, without those labelled broken).",
+      "items": {
+        "$ref": "#/$defs/CondaRelease"
+      },
+      "title": "Conda Releases",
+      "type": "array"
+    },
+    "readme_html": {
+      "description": "The PyPI description rendered to sanitized HTML, without its first heading; code is highlighted with Pygments' classes. For showing.",
+      "title": "Readme Html",
+      "type": "string"
+    },
+    "readme": {
+      "description": "The PyPI description as written, for reading rather than showing: it keeps what readme_html leaves out (comments, link definitions, raw HTML). Never insert it into a page unsanitized.",
+      "title": "Readme",
+      "type": "string"
+    },
+    "readme_content_type": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "Its declared type, e.g. \"text/markdown\"; reStructuredText or plain text if none.",
+      "title": "Readme Content Type"
+    }
+  },
+  "required": [
+    "name",
+    "pypi_name",
+    "display_name",
+    "summary",
+    "version",
+    "first_released",
+    "last_updated",
+    "authors",
+    "license",
+    "links",
+    "plugin_types",
+    "python_versions",
+    "requires_python",
+    "operating_systems",
+    "reads",
+    "writes",
+    "read_formats",
+    "write_formats",
+    "pypi_versions",
+    "conda_versions",
+    "conda_name",
+    "latest_pypi",
+    "latest_conda",
+    "conda_current",
+    "extras",
+    "requirements",
+    "widgets",
+    "sample_data",
+    "themes",
+    "categories",
+    "conda_feedstock",
+    "conda_maintainers",
+    "conda_teams",
+    "releases",
+    "conda_releases",
+    "readme_html",
+    "readme",
+    "readme_content_type"
+  ],
+  "title": "PluginRecord",
+  "type": "object"
+}
