@@ -86,3 +86,34 @@ are looked up once a week.
 
 conda-forge sometimes marks a release as broken. Such a version is listed on
 anaconda.org but can't be installed, so it's left out of `conda_versions`.
+
+## GitHub: is it active?
+
+`lib/pyapi/github.py` reads each plugin's repository: stars, forks, watchers,
+open issues and pull requests, whether it's archived, its default branch and
+last commit. Test coverage comes from Codecov, for the plugins that use it.
+
+It's a side fetch: nothing else depends on it, and we don't know of anyone
+reading it. It's here for anyone studying the plugin ecosystem.
+
+Two things to know:
+
+- Files exist only for plugins whose metadata names a GitHub repository.
+- `open_runtime_vulnerability_alerts` is always 0, most likely because GitHub
+  shows alerts only to a repository's own maintainers. Don't read it as "no
+  known problems".
+
+## How fresh is it?
+
+The job is set to run every four hours. GitHub starts scheduled jobs when it has
+room, so a run can be late, or be skipped.
+
+| Data | Asked for |
+|---|---|
+| New releases, PyPI's data, manifests | every run |
+| conda-forge packages that changed | every run |
+| GitHub, for a new plugin | the run that finds it |
+| GitHub, for every plugin | once a day |
+| BigQuery and anaconda.org, everything | once a week |
+
+A run that finds nothing new commits nothing.

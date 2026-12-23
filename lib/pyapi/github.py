@@ -1,6 +1,7 @@
 import json
 import os
 import re
+from datetime import UTC, datetime, timedelta
 from functools import lru_cache
 from itertools import chain
 from pathlib import Path
@@ -10,10 +11,15 @@ import requests
 from gql import Client, gql
 from gql.transport.requests import RequestsHTTPTransport
 
-from .core import active_plugins, pypi_info
+from .core import PUBLIC, active_plugins, pypi_info
 
 GITHUB_RE = re.compile(r"https://github\.com/([^/]+)/([^/#@]+)")
 PluginName = str
+# When every plugin's repository was last read, and which plugins there were.
+FETCHED = PUBLIC / "github-fetched.json"
+# Stars and open issues change all the time and nobody needs them by the hour.
+# Under a day, so that a daily refresh doesn't slip when a run starts early.
+REFRESH_EVERY = timedelta(hours=23)
 
 
 class CommitInfo(TypedDict):
@@ -228,23 +234,45 @@ def repo_summary(name: PluginName) -> RepoSummary:
     )
 
 
-def _try_fetch_and_store_github_info(name: PluginName):
+def _try_fetch_and_store_github_info(name: PluginName) -> bool:
+    """Write github/<name>.json. False if it's worth asking again soon."""
     try:
         summary = repo_summary(name)
         print(f"✅ gh: {name}")
     except Exception as e:
         print(f"❌  Failed to fetch github info for {name}: {e}")
-        return
+        # no repository, or one that's gone, won't be there next time either
+        return org_repo(name) is None or "NOT_FOUND" in str(e)
 
     GITHUB_DIR = Path(__file__).parent.parent.parent / "public" / "github"
     GITHUB_DIR.mkdir(exist_ok=True, parents=True)
     with open(GITHUB_DIR / f"{name}.json", "w") as f:
         json.dump(summary, f, indent=2)
+    return True
+
+
+def plugins_to_fetch(
+    plugins: list[PluginName], state: dict | None, now: datetime
+) -> tuple[list[PluginName], dict]:
+    """The plugins to ask GitHub about, and the github-fetched.json to save:
+    every plugin once a day, and only new ones in between."""
+    if state and now - datetime.fromisoformat(state["fetched"]) < REFRESH_EVERY:
+        known = set(state["plugins"])
+        new = [name for name in plugins if name not in known]
+        return new, {**state, "plugins": sorted(known | set(new))}
+    return list(plugins), {"fetched": now.isoformat(), "plugins": sorted(plugins)}
 
 
 def fetch_all_github_info() -> None:
-    """Fetch all github info."""
+    """Fetch github info: all of it once a day, new plugins' on every run."""
     from concurrent.futures import ThreadPoolExecutor
 
+    state = json.loads(FETCHED.read_text()) if FETCHED.exists() else None
+    names, state = plugins_to_fetch(list(active_plugins()), state, datetime.now(UTC))
+    print(f"github: asking about {len(names)} plugins")
     with ThreadPoolExecutor(max_workers=10) as executor:
-        executor.map(_try_fetch_and_store_github_info, active_plugins())
+        done = list(executor.map(_try_fetch_and_store_github_info, names))
+    # The ones that failed count as new, so the next run asks again.
+    failed = {name for name, ok in zip(names, done, strict=True) if not ok}
+    state["plugins"] = [name for name in state["plugins"] if name not in failed]
+    FETCHED.write_text(json.dumps(state, indent=2))

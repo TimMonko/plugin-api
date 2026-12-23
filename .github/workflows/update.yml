@@ -13,8 +13,11 @@ on:
         default: false
   pull_request:
   schedule:
-    # "every 2 hours"
-    - cron: 0 */2 * * *
+    # Every four hours. A run asks BigQuery only for recent uploads (~0.04 GB;
+    # everything, ~8 GB, once a week), and GitHub once a day. That is ~45 GB a
+    # month of the free 1 TiB. The minute avoids the top of the hour, when
+    # GitHub starts scheduled runs late.
+    - cron: 23 */4 * * *
 
 # The data repository is <owner>/plugin-api-data: TimMonko's on the fork,
 # napari's here, with no edit. Two runs must never commit to it at once.
@@ -82,7 +85,10 @@ jobs:
         run: |
           python scripts/reindex.py
         env:
-          GH_API_TOKEN: ${{ secrets.GH_API_TOKEN }}
+          # The run's own token reads public repositories' GraphQL data (1,000
+          # points an hour; the daily refresh uses ~700), so no personal token
+          # is needed.
+          GH_API_TOKEN: ${{ github.token }}
           CODECOV_API_TOKEN: ${{ secrets.CODECOV_API_TOKEN }}
 
       # Invalid data is never committed or deployed.
