@@ -12,13 +12,15 @@ static host can serve it without running code:
   ``api/readers``, ``api/manifest/<name>``, ``api/pypi/<name>``,
   ``api/conda/<name>``.
 - ``shields/<name>`` is a plugin's badge, at the address plugins' READMEs use
-  (``api.napari-hub.org/shields/<name>``).
+  (``api.napari-hub.org/shields/<name>``). The Worker answers the route's other
+  address, ``/api/shields/<name>``, from the same file.
 - ``_headers`` sets JSON content types and CORS. Cloudflare reads it; other
   hosts ignore it.
 - ``index.html`` is the human-readable landing page.
 
 One route cannot be a file: ``/api/conda`` (the conda map) shares its path
-with the ``api/conda/`` directory.
+with the ``api/conda/`` directory. The Cloudflare Worker in ``worker/``
+answers it, together with any request whose slug is not already normalized.
 """
 
 import argparse
@@ -114,8 +116,8 @@ def build_site(public_dir: Path, site_dir: Path) -> int:
     for name in index:
         slug = normalize_name(name)
         write(site_dir / "shields" / slug, text=json.dumps(shield(slug)))
-    # The badge for unknown plugins. A leading underscore cannot clash with a
-    # plugin, since package names start alphanumeric.
+    # The Worker serves this badge for unknown plugins. A leading underscore
+    # cannot clash with a plugin, since package names start alphanumeric.
     write(site_dir / "shields" / "_unavailable", text=json.dumps(shield(None)))
 
     write(site_dir / "_headers", text=HEADERS)
