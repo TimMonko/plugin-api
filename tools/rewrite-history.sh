@@ -17,10 +17,8 @@
 # rest of each message are unchanged.
 #
 # The result is deterministic: the same npe2api commit and git-filter-repo
-# version give the same commit IDs. So running this again later, on a newer
-# npe2api commit, reproduces every earlier commit and adds the new ones after
-# them; pushing that result is a fast-forward. That is how plugin-api-data
-# keeps up with npe2api until plugin-api's own update job takes over.
+# version give the same commit IDs. plugin-api-data has commits of its own since
+# 2026-12-22, so a newer run can't be pushed over it.
 set -euo pipefail
 
 out=${1:?usage: rewrite-history.sh <out-dir> [npe2api-commit]}
