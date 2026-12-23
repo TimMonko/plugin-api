@@ -193,7 +193,7 @@ jobs:
       # Invalid data is never committed or deployed.
       - name: Validate the data
         run: |
-          python -m pytest tests/test_output.py tests/test_v0.py -q
+          python -m pytest tests/test_output.py tests/test_v0.py tests/test_sanitize_readme.py -q
         env:
           ALLOW_FEWER_PLUGINS: ${{ inputs.fewer && '1' || '' }}
 

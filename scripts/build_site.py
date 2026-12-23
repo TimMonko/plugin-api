@@ -16,6 +16,8 @@ static host can serve it without running code:
   address, ``/api/shields/<name>``, from the same file.
 - ``_headers`` sets JSON content types and CORS. Cloudflare reads it; other
   hosts ignore it.
+- ``api/v1/`` holds one record per plugin with its facts worked out,
+  for napari-hub and the plugin manager (see ``records.py``).
 - ``index.html`` is the human-readable landing page.
 
 One route cannot be a file: ``/api/conda`` (the conda map) shares its path
@@ -27,9 +29,13 @@ import argparse
 import json
 import re
 import shutil
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
+
+sys.path.insert(0, str(Path(__file__).parent))
+import records  # noqa: E402
 
 # The fetch's own bookkeeping in public/, not part of the API.
 FETCH_STATE = {
@@ -59,6 +65,9 @@ HEADERS = """\
   Access-Control-Allow-Origin: *
 /api/*
   Content-Type: application/json; charset=utf-8
+/api/v1/
+  ! Content-Type
+  Content-Type: text/html; charset=utf-8
 /shields/*
   Content-Type: application/json; charset=utf-8
 """
@@ -122,9 +131,42 @@ def build_site(public_dir: Path, site_dir: Path) -> int:
     # cannot clash with a plugin, since package names start alphanumeric.
     write(site_dir / "shields" / "_unavailable", text=json.dumps(shield(None)))
 
+    # One record per plugin, with the facts worked out: api/v1/.
+    records.write_records(public_dir, lambda rel, **kw: write(site_dir / rel, **kw))
+    write(site_dir / "api" / "v1" / "index.html", text=V1_INDEX)
+
     write(site_dir / "_headers", text=HEADERS)
     write(site_dir / "index.html", text=index_html(index))
     return count
+
+
+# Served at /api/v1/: what v1 has. Relative links, as on the landing page.
+V1_INDEX = """<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>napari plugin API v1</title>
+  </head>
+  <body>
+    <h1>napari plugin API v1</h1>
+    <p>One record per plugin, with its facts worked out, for napari-hub and
+      the plugin manager. The shape may still change until a released client
+      depends on it.</p>
+    <ul>
+      <li><a href="plugins.json">plugins.json</a>: a card for every plugin
+        (names, versions, PyPI and conda-forge facts, extras)</li>
+      <li><code>plugins/{name}.json</code>: the full record of one plugin, with
+        its README and every release, e.g.
+        <a href="plugins/napari-animation.json">plugins/napari-animation.json</a></li>
+      <li><a href="status.json">status.json</a>: when the data last changed and
+        the job last ran</li>
+      <li><a href="schema.json">schema.json</a>: JSON Schema of the record</li>
+    </ul>
+    <p>The unversioned routes (<a href="../../">listed here</a>) are v0.</p>
+  </body>
+</html>
+"""
 
 
 def index_html(index: dict[str, str]) -> str:
@@ -156,6 +198,11 @@ def index_html(index: dict[str, str]) -> str:
     <p>Conda index: <a href="api/conda-map">api/conda-map</a>
       (see conda info for each plugin at <code>api/conda/pypi_name</code>)</p>
     <p>Fetch errors: <a href="errors.json">errors.json</a></p>
+    <h3>v1: one record per plugin</h3>
+    <p><a href="api/v1/">api/v1/</a>: <a href="api/v1/plugins.json">plugins.json</a>,
+      <code>api/v1/plugins/{{name}}.json</code>,
+      <a href="api/v1/schema.json">schema.json</a>.
+      The routes above are v0.</p>
     <h3>Plugin manifests</h3>
     <ul>
 {items}
