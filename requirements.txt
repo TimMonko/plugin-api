@@ -3,3 +3,5 @@ packaging
 pytest
 gql[requests]
 google-cloud-bigquery
+msgpack  # conda-forge's sharded repodata
+zstandard
