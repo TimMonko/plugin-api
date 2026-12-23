@@ -30,3 +30,7 @@ nearly free, and hard to break: if a run fails, the last good files stay up.
 - **v1**: the addresses under `/api/v1/`, for everything new.
 - **Record**: all of v1's facts about one plugin. A **card** is the short form,
   used in the list of every plugin.
+
+## Where to read next
+
+- [data.md](data.md): what data there is, where it comes from, and how fresh it is
