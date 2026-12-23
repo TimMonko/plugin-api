@@ -32,12 +32,20 @@ from repository import links, plugin_repository
 
 API_PATH = Path("api") / "v1"
 
-# Short names for licences that authors paste in full.
-LICENSE_PHRASES = {
-    "BSD 3-Clause": "BSD-3-Clause",
-    "MIT License": "MIT",
-    "Apache License": "Apache-2.0",
-}
+# Short names for licences that authors paste in full: what to look for, in
+# order. GNU's text can't say "only" or "or later", so neither do we.
+LICENSE_TEXTS = [
+    (r"^GNU GENERAL PUBLIC LICENSE Version 3", "GPL-3.0"),
+    (r"^GNU LESSER GENERAL PUBLIC LICENSE Version 3", "LGPL-3.0"),
+    (r"^GNU AFFERO GENERAL PUBLIC LICENSE Version 3", "AGPL-3.0"),
+    (r"BSD 3-Clause|^BSD-?3$", "BSD-3-Clause"),
+    (r"MIT License|to deal in the Software without restriction", "MIT"),
+    (r"Apache License", "Apache-2.0"),
+    (
+        r"Redistribution and use in source and binary forms.*n?either the name",
+        "BSD-3-Clause",
+    ),
+]
 
 
 # What a file format looks like: ".tif", ".ome.zarr", ".r3d_d3d".
@@ -62,13 +70,15 @@ def write_formats(extensions: list[str]) -> list[str]:
 
 def _authors(meta: dict) -> list[str]:
     if meta.get("author"):
-        return [a.strip() for a in meta["author"].split(",") if a.strip()]
-    # "Name <email>, Other <email>"; bare emails aren't names.
-    return [
-        match.group(1).replace('"', "").strip()
-        for entry in (meta.get("author_email") or "").split(",")
-        if (match := re.match(r"\s*(.+?)\s*<.*?>", entry))
-    ]
+        names = (a.strip().strip('"').strip() for a in meta["author"].split(","))
+        return [name for name in names if name]
+    # "Name <email>, Other <email>", where a quoted name may be a list of names;
+    # bare emails aren't names.
+    found = re.findall(
+        r'(?:^|,)\s*("[^"]*"|[^,<>]+?)\s*<[^>]*>', meta.get("author_email") or ""
+    )
+    names = (name.strip() for entry in found for name in entry.strip('"').split(","))
+    return [name for name in names if name]
 
 
 def _license(info: dict) -> str | None:
@@ -77,8 +87,9 @@ def _license(info: dict) -> str | None:
     text = (info.get("license") or "").strip()
     if not text:
         return None
-    for phrase, short in LICENSE_PHRASES.items():
-        if phrase in text:
+    words = " ".join(text.split())
+    for pattern, short in LICENSE_TEXTS:
+        if re.search(pattern, words, re.IGNORECASE):
             return short
     first_line = text.splitlines()[0]
     return first_line if len(first_line) <= 40 else f"{first_line[:40]}…"
@@ -125,8 +136,10 @@ def build_record(
         ]
         if present
     ]
-    requires_python = meta.get("requires_python") or info.get("requires_python")
-    last_updated = upload_date(pypi, pypi_versions[0]) if pypi_versions else None
+    requires_python = meta.get("requires_python") or info.get("requires_python") or None
+    version = summary.get("version") or info.get("version") or ""
+    # Not the first and last version: people upload out of order.
+    uploads = [day for v in pypi_versions if (day := upload_date(pypi, v))]
 
     repository = plugin_repository(info, meta)
     readme = meta.get("description") or info.get("description") or ""
@@ -140,15 +153,18 @@ def build_record(
         or summary.get("display_name")
         or name,
         summary=summary.get("summary") or info.get("summary") or "",
-        version=summary.get("version") or info.get("version") or "",
-        first_released=upload_date(pypi, pypi_versions[-1]) if pypi_versions else None,
-        last_updated=last_updated,
+        version=version,
+        first_released=min(uploads, default=None),
+        last_updated=max(uploads, default=None),
         authors=_authors(meta or info),
         license=_license(info or meta),
         links=links(name, info, repository),
         plugin_types=plugin_types,
         python_versions=python_versions(
-            classifiers, requires_python, last_updated, python_releases or {}
+            classifiers,
+            requires_python,
+            upload_date(pypi, version),
+            python_releases or {},
         ),
         requires_python=requires_python,
         operating_systems=operating_systems(classifiers),
@@ -175,10 +191,13 @@ def build_record(
         sample_data=sample_data,
         themes=themes,
         categories=manifest.get("categories") or [],
-        readme_html=render_readme(readme, repository),
+        readme_html=render_readme(
+            readme, repository, (name, manifest.get("display_name") or "")
+        ),
         readme=readme,
         readme_content_type=meta.get("description_content_type")
-        or info.get("description_content_type"),
+        or info.get("description_content_type")
+        or None,
     )
 
 

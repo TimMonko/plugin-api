@@ -56,7 +56,7 @@ def update(conda_index: dict[str, str | None], public: Path) -> None:
     if wanted:
         try:
             outputs = json.loads(get(OUTPUTS))
-        except (FetchError, FileNotFoundError) as e:
+        except (FetchError, FileNotFoundError, ValueError) as e:
             print(f"  ⚠️ {e}; keeping the last run's feedstocks", file=sys.stderr)
             return
 
@@ -64,7 +64,13 @@ def update(conda_index: dict[str, str | None], public: Path) -> None:
             name, full_name = item
             try:
                 return name, feedstock(outputs[full_name.split("/")[-1]][0])
-            except (FetchError, FileNotFoundError, LookupError, TypeError) as e:
+            except (
+                FetchError,
+                FileNotFoundError,
+                LookupError,
+                TypeError,
+                ValueError,
+            ) as e:
                 print(f"  ⚠️ {name} feedstock: {e!r}", file=sys.stderr)
                 return name, None
 

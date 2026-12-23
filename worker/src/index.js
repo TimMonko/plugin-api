@@ -26,7 +26,7 @@ const CONDA_DEPRECATION_HEADERS = {
     "conflicts with /api/conda/:plugin routes.",
 };
 
-const PER_PLUGIN_ROUTE = /^\/api\/(manifest|pypi|conda|shields)\/([^/]+)\/?$/;
+const PER_PLUGIN_ROUTE = /^\/api\/(manifest|pypi|conda|shields)\/([^/]+)$/;
 
 /** Normalize a package name the way the API always has (PEP 503). */
 export function normalizeName(name) {
@@ -39,6 +39,14 @@ export default {
       return new Response("Method not allowed", { status: 405 });
     }
     const url = new URL(request.url);
+    // The old API sent /api/plugins/ on to /api/plugins.
+    if (/.\/+$/.test(url.pathname)) {
+      url.pathname = url.pathname.replace(/\/+$/, "");
+      if (url.hostname !== HUB_HOST) {
+        const asset = await getAsset(env, url);
+        if (asset) return asset;
+      }
+    }
     if (url.hostname === HUB_HOST && !url.pathname.startsWith("/api/")) {
       url.pathname = "/api" + url.pathname;
       const asset = await getAsset(env, url);
@@ -51,7 +59,7 @@ export default {
 async function route(url, env) {
   const path = url.pathname;
 
-  if (path === "/api/conda" || path === "/api/conda/") {
+  if (path === "/api/conda") {
     const map = await getAsset(env, url, "/api/conda-map");
     if (!map) return notFound("The conda map is missing from this deploy");
     return withHeaders(map, CONDA_DEPRECATION_HEADERS);
@@ -60,8 +68,17 @@ async function route(url, env) {
   const match = PER_PLUGIN_ROUTE.exec(path);
   if (match) {
     const [, kind, rawSlug] = match;
-    const slug = decodeURIComponent(rawSlug);
-    const found = await getAsset(env, url, `/api/${kind}/${normalizeName(slug)}`);
+    let slug;
+    try {
+      slug = decodeURIComponent(rawSlug);
+    } catch {
+      return Response.json(
+        { error: `Can't read the name '${rawSlug}'` },
+        { status: 400, headers: JSON_HEADERS },
+      );
+    }
+    const file = encodeURIComponent(normalizeName(slug));
+    const found = await getAsset(env, url, `/api/${kind}/${file}`);
     if (kind === "shields") {
       return shield(env, url, found, slug);
     }

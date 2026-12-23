@@ -100,13 +100,14 @@ Two things to know:
 
 ## How fresh is it?
 
-The job runs every two hours, though GitHub may start it late.
+The job is set to run every four hours. GitHub starts scheduled jobs when it has
+room, so a run can be late, or be skipped.
 
 | Data | Asked for |
 |---|---|
 | New releases, PyPI's data, manifests | every run |
 | conda-forge packages that changed | every run |
-| GitHub, for a new plugin | the next run |
+| GitHub, for a new plugin | the run that finds it |
 | GitHub, for every plugin | once a day |
 | BigQuery and anaconda.org, everything | once a week |
 

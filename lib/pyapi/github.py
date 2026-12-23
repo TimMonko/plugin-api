@@ -234,18 +234,21 @@ def repo_summary(name: PluginName) -> RepoSummary:
     )
 
 
-def _try_fetch_and_store_github_info(name: PluginName):
+def _try_fetch_and_store_github_info(name: PluginName) -> bool:
+    """Write github/<name>.json. False if it's worth asking again soon."""
     try:
         summary = repo_summary(name)
         print(f"✅ gh: {name}")
     except Exception as e:
         print(f"❌  Failed to fetch github info for {name}: {e}")
-        return
+        # no repository, or one that's gone, won't be there next time either
+        return org_repo(name) is None or "NOT_FOUND" in str(e)
 
     GITHUB_DIR = Path(__file__).parent.parent.parent / "public" / "github"
     GITHUB_DIR.mkdir(exist_ok=True, parents=True)
     with open(GITHUB_DIR / f"{name}.json", "w") as f:
         json.dump(summary, f, indent=2)
+    return True
 
 
 def plugins_to_fetch(
@@ -268,5 +271,8 @@ def fetch_all_github_info() -> None:
     names, state = plugins_to_fetch(list(active_plugins()), state, datetime.now(UTC))
     print(f"github: asking about {len(names)} plugins")
     with ThreadPoolExecutor(max_workers=10) as executor:
-        executor.map(_try_fetch_and_store_github_info, names)
+        done = list(executor.map(_try_fetch_and_store_github_info, names))
+    # The ones that failed count as new, so the next run asks again.
+    failed = {name for name, ok in zip(names, done, strict=True) if not ok}
+    state["plugins"] = [name for name in state["plugins"] if name not in failed]
     FETCHED.write_text(json.dumps(state, indent=2))

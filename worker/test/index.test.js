@@ -86,3 +86,25 @@ test("only GET and HEAD", async () => {
   );
   assert.equal(response.status, 405);
 });
+
+
+test("a trailing slash changes nothing", async () => {
+  for (const url of [
+    "https://api.napari.org/api/conda-map/",
+    "https://api.napari.org/api/conda/",
+    "https://api.napari-hub.org/conda-map/",
+    "https://api.napari.org/api/manifest/napari-foo/",
+  ]) {
+    assert.equal((await get(url)).status, 200, url);
+  }
+});
+
+test("a name that can't be decoded is a 400, not a crash", async () => {
+  const response = await get("https://api.napari.org/api/shields/%E0%A4%A");
+  assert.equal(response.status, 400);
+});
+
+test("a name with a question mark isn't another plugin", async () => {
+  const response = await get("https://api.napari.org/api/shields/napari-foo%3Fx");
+  assert.equal((await response.json()).message, "unavailable");
+});

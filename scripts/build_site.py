@@ -11,8 +11,8 @@ static host can serve it without running code:
   ``api/plugins``, ``api/extended_summary``, ``api/conda-map``,
   ``api/readers``, ``api/manifest/<name>``, ``api/pypi/<name>``,
   ``api/conda/<name>``, and one ``api/shields/<name>`` badge per plugin.
-- ``_headers`` sets JSON content types, CORS and the deprecation headers of
-  ``/api/conda``. Cloudflare reads it; other hosts ignore it.
+- ``_headers`` sets JSON content types and CORS. Cloudflare reads it; other
+  hosts ignore it.
 - ``api/v1/`` holds one record per plugin with its facts worked out,
   for napari-hub and the plugin manager (see ``records.py``).
 - ``index.html`` is the human-readable landing page.

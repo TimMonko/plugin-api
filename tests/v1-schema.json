@@ -127,7 +127,7 @@
       "type": "string"
     },
     "version": {
-      "description": "Latest release that isn't yanked.",
+      "description": "Newest release that isn't yanked. A pre-release only if there is nothing else.",
       "title": "Version",
       "type": "string"
     },
@@ -141,7 +141,7 @@
           "type": "null"
         }
       ],
-      "description": "Upload date of the oldest version in pypi_versions.",
+      "description": "The earliest upload date in pypi_versions.",
       "title": "First Released"
     },
     "last_updated": {
@@ -154,7 +154,7 @@
           "type": "null"
         }
       ],
-      "description": "Upload date of the newest version in pypi_versions.",
+      "description": "The latest upload date in pypi_versions, which can be a pre-release's.",
       "title": "Last Updated"
     },
     "authors": {

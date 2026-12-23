@@ -233,3 +233,54 @@ def test_the_data_repositorys_last_commit_says_when_the_data_changed(tmp_path):
     git("commit", "-q", "--allow-empty", "-m", "x", "--date", "2026-01-02T03:04:05Z")
     changed = records._data_changed(tmp_path)
     assert changed is not None and changed.tzinfo is not None
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        (
+            "Copyright (c) 2025, Ada\nAll rights reserved.\n\nRedistribution and use "
+            "in source and binary forms, with or\nwithout modification ... Neither the "
+            "name of the copyright holder",
+            "BSD-3-Clause",
+        ),
+        ("Permission ... to deal\nin the Software without restriction", "MIT"),
+        ("GNU GENERAL PUBLIC LICENSE\n   Version 3, 29 June 2007", "GPL-3.0"),
+        ("GNU LESSER GENERAL PUBLIC LICENSE\n   Version 3, 29 June 2007", "LGPL-3.0"),
+        ("BSD-3", "BSD-3-Clause"),
+        ("BSD3", "BSD-3-Clause"),
+        ("GPL-3.0-only", "GPL-3.0-only"),
+        ("See LICENSE", "See LICENSE"),
+    ],
+)
+def test_common_licenses_are_recognised(text, expected):
+    assert records._license({"license": text}) == expected
+
+
+def test_quoted_authors():
+    assert records._authors({"author": '"Ada Lovelace, Bob B"'}) == [
+        "Ada Lovelace",
+        "Bob B",
+    ]
+    meta = {"author_email": '"Ada L, Bob B" <team@example.org>, Cy <c@example.org>'}
+    assert records._authors(meta) == ["Ada L", "Bob B", "Cy"]
+
+
+def test_dates_are_the_earliest_and_latest_upload():
+    pypi = {
+        "releases": {
+            "1.1": [{"upload_time": "2026-05-06T07:08:09"}],
+            "1.0": [{"upload_time": "2026-05-07T07:08:09"}],
+        }
+    }
+    record = records.build_record(SUMMARY, MANIFEST, pypi, None)
+    assert (record.first_released, record.last_updated) == (
+        date(2026, 5, 6),
+        date(2026, 5, 7),
+    )
+
+
+def test_an_empty_text_is_null():
+    pypi = {"info": {"requires_python": "", "description_content_type": ""}}
+    record = records.build_record(SUMMARY, {}, pypi, None)
+    assert (record.requires_python, record.readme_content_type) == (None, None)

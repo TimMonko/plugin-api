@@ -23,6 +23,7 @@ import time
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from http.client import HTTPException
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
@@ -73,7 +74,8 @@ def _sorted_versions(versions) -> list[str]:
             print(f"  ⚠️ skipping invalid version {version!r}", file=sys.stderr)
             continue
         valid.append(version)
-    return sorted(valid, key=Version, reverse=True)
+    # 1 and 1.0 are the same version: the text decides, so the order never changes
+    return sorted(valid, key=lambda v: (Version(v), v), reverse=True)
 
 
 def _query(classifier: str, since: datetime | None) -> dict[str, set[str]]:
@@ -155,6 +157,13 @@ def _previous_package_info(normalized_name: str) -> dict | None:
     return json.loads(path.read_text())
 
 
+def _was_deleted(normalized_name: str) -> bool:
+    """Whether the last run found it deleted: its old JSON is still there, but
+    mustn't bring it back."""
+    path = PUBLIC / "classifiers.json"
+    return path.exists() and normalized_name in json.loads(path.read_text())["deleted"]
+
+
 def _fetch_package_info(
     normalized_name: str, etags: dict[str, str], attempts: int = 4
 ) -> tuple[str, dict | None, bool]:
@@ -184,8 +193,9 @@ def _fetch_package_info(
             error = f"HTTP {e.code}"
             if e.code < 500:
                 break
-        except (URLError, OSError) as e:
-            # dropped connections, timeouts and SSL errors are transient
+        except (URLError, OSError, HTTPException, ValueError) as e:
+            # dropped connections, timeouts, SSL errors and answers cut short
+            # or not JSON are transient
             error = str(e)
         else:
             saved.write_text(json.dumps(info, indent=2))
@@ -196,6 +206,8 @@ def _fetch_package_info(
             print(f"  ↻ retrying {normalized_name}: {error}", file=sys.stderr)
             time.sleep(2**attempt)
     print(f"  ⚠️ {error} fetching {normalized_name}", file=sys.stderr)
+    if _was_deleted(normalized_name):
+        return normalized_name, {}, False
     return normalized_name, _previous_package_info(normalized_name), False
 
 

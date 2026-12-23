@@ -60,3 +60,8 @@ def test_a_failed_refresh_keeps_what_there_was(calls, tmp_path, monkeypatch, fai
     monkeypatch.setattr(feedstocks, "get", down)
     feedstocks.update(INDEX, tmp_path)
     assert _packages(tmp_path) == {"napari-foo": FOO}
+
+
+def test_an_answer_that_is_not_json_does_not_stop_the_run(tmp_path, monkeypatch):
+    monkeypatch.setattr(feedstocks, "get", lambda url: b"<html>Sorry</html>")
+    feedstocks.update({"napari-foo": "conda-forge/napari-foo"}, tmp_path)

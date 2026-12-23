@@ -1,5 +1,6 @@
 """A README can't run code on its hub page, and keeps its formatting."""
 
+import re
 import sys
 from pathlib import Path
 
@@ -135,3 +136,32 @@ def test_videos_play_but_cannot_run_code():
 def test_links_open_without_giving_the_page_away():
     html = render_readme("[docs](https://example.org)\n", REPO)
     assert 'rel="noopener noreferrer"' in html
+
+
+@pytest.mark.parametrize(
+    "markdown",
+    [
+        "[x](/javascript:alert(1))\n",
+        "[x](/data:text/html,hello)\n",
+        '<a href="/ javascript:alert(1)">x</a>\n',
+        '<a href="/&#10;java&#10;script:alert(1)">x</a>\n',
+        '<a href="&nbsp;javascript:alert(1)">x</a>\n',
+        '<a href="&#8195;javascript:alert(1)">x</a>\n',
+        '<video poster="/javascript:alert(1)"></video>\n',
+    ],
+)
+@pytest.mark.parametrize("repository", [REPO, None])
+def test_a_rewritten_link_is_still_safe(markdown, repository):
+    html = render_readme(markdown, repository)
+    for address in re.findall(r'(?:href|poster)="([^"]*)"', html):
+        assert address.startswith("https://github.com/someone/plugin/")
+
+
+def test_an_address_that_cannot_be_read_is_dropped():
+    assert "href" not in render_readme('<a href="http://[bad">x</a>\n', REPO)
+
+
+def test_a_huge_code_block_is_not_highlighted():
+    html = render_readme(f"```python\n{'x = 1  # <b>' * 3000}\n```\n", REPO)
+    assert "<span" not in html
+    assert "&lt;b&gt;" in html

@@ -41,21 +41,23 @@ class Repository:
         page for a file, for links) or "raw" (the file itself, for images).
         A path starting with "/" is from the repository's root, as on GitHub."""
         base = f"{self.root}{'/-' if self.gitlab else ''}/{kind}/{self.ref}/"
+        # "./" first, or "/javascript:alert(1)" would be read as an address
         if path.startswith("/"):
-            return urljoin(base, path.lstrip("/"))
-        return urljoin(base + self.folder, path)
+            return urljoin(base, "./" + path.lstrip("/"))
+        return urljoin(base + self.folder, "./" + path)
 
 
 # github.com/<owner>/<repo>, then nothing, a page of the repository
 # (issues, ...), or a file or folder (/tree/<ref>/<path>, /blob/<ref>/<path>).
 _GITHUB = re.compile(
-    r"https?://(?:www\.)?github\.com/(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+?)(?:\.git)?"
+    r"(?i:https?://(?:www\.)?github\.com)/(?P<owner>[\w.-]+)/(?P<repo>[\w.-]+?)(?:\.git)?"
     r"(?:/(?P<kind>tree|blob)/(?P<ref>[^/?#]+)(?P<path>/[^?#]*)?"
     r"|/(?:issues|pulls|wiki|discussions|releases)\b[^?#]*)?/?(?:[?#].*)?$"
 )
-# Any GitLab (gitlab.com or an institute's own): <host>/<group>/.../<project>.
+# Any GitLab (gitlab.com or an institute's own): <host>/<group>/.../<project>,
+# but not a website it hosts (*.gitlab.io) or a group's page (/groups/...).
 _GITLAB = re.compile(
-    r"https?://(?P<host>[^/]*gitlab[^/]*)/(?P<project>(?:[\w.-]+/)+?[\w.-]+?)(?:\.git)?"
+    r"https?://(?![^/]*\.gitlab\.io/)(?P<host>[^/]*gitlab[^/]*)/(?!groups/)(?P<project>(?:[\w.-]+/)+?[\w.-]+?)(?:\.git)?"
     r"(?:/-/(?P<kind>tree|blob)/(?P<ref>[^/?#]+)(?P<path>/[^?#]*)?"
     r"|/(?:-/)?issues\b[^?#]*)?/?(?:[?#].*)?$"
 )
@@ -129,6 +131,11 @@ def plugin_repository(info: dict, meta: dict) -> Repository | None:
     return find_repository([*ordered, info.get("home_page"), meta.get("home_page")])
 
 
+def _plain(url: str) -> str:
+    """An address for comparing: GitHub ignores case, and "#readme" is the page."""
+    return url.partition("#")[0].rstrip("/").removesuffix(".git").lower()
+
+
 def links(name: str, info: dict, repository: Repository | None) -> list[Link]:
     """PyPI, the repository on GitHub or GitLab, and the homepage."""
     found = [Link(label="PyPI", url=f"https://pypi.org/project/{name}/", kind="pypi")]
@@ -138,7 +145,7 @@ def links(name: str, info: dict, repository: Repository | None) -> list[Link]:
         label = urlsplit(repository.root).path.strip("/")
         kind = "gitlab" if repository.gitlab else "github"
         found.append(Link(label=label, url=repository.page, kind=kind))
-        same = {repository.page, repository.root}
+        same = {_plain(repository.page), _plain(repository.root)}
     urls = dict(info.get("project_urls") or {})
     if not urls and info.get("home_page"):
         urls = {"homepage": info["home_page"]}
@@ -148,6 +155,6 @@ def links(name: str, info: dict, repository: Repository | None) -> list[Link]:
     )
     # Not when it is the repository (a monorepo package links to its folder,
     # and its homepage is often the repository's root).
-    if website and website.rstrip("/").removesuffix(".git") not in same:
+    if website and _plain(website) not in same:
         found.append(Link(label="Website", url=website, kind="website"))
     return found

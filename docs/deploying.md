@@ -9,10 +9,11 @@ python scripts/check_parity.py --candidate http://localhost:8787
 ```
 
 It asks both for the same addresses, compares the answers, and lists what
-differs. An unknown plugin giving a 404 instead of a 500 is expected, and is
-reported as such. If the two run on data from different days, plugins released
-in between show up as differences too: look at which plugins differ before
-worrying.
+differs. If the only plugins that differ have another version on the other side,
+it says "newer": one of the two just has newer data. An unknown plugin giving a 404
+instead of a 500 is "expected". Anything else is a failure to look at, with the
+plugins and what differs about them. One is known: `conda_versions` leaves out
+releases conda-forge has marked as broken (`domb-napari`).
 
 ## The job
 
@@ -32,7 +33,11 @@ ask BigQuery about every release.
 
 On a pull request it doesn't commit or deploy. It uploads a preview to
 Cloudflare instead, if the pull request comes from this repository. Pull
-requests from forks get no keys, so for them the job stops at Google's sign-in.
+requests from forks, and Dependabot's, get no keys, so for them the job stops at
+Google's sign-in.
+
+Merging a pull request doesn't deploy it: the next run does, or one you start by
+hand.
 
 ## The keys
 

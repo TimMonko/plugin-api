@@ -26,7 +26,8 @@ NDEVIO = Repository(REPO)
         ("//example.org/x.png", "raw", "//example.org/x.png"),
         ("#usage", "blob", "#usage"),
         ("mailto:someone@example.org", "blob", "mailto:someone@example.org"),
-        ("data:image/png;base64,AAAA", "raw", "data:image/png;base64,AAAA"),
+        ("data:image/png;base64,AAAA", "raw", None),  # nh3 drops these too
+        ("javascript:alert(1)", "blob", None),
         ("", "blob", None),
     ],
 )

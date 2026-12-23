@@ -23,6 +23,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
+from http.client import HTTPException
 from pathlib import Path
 from urllib.error import HTTPError, URLError
 from urllib.parse import urljoin
@@ -58,7 +59,7 @@ def get(url: str, attempts: int = 4) -> bytes:
             error = f"HTTP {e.code}"
             if e.code < 500 and e.code != 429:
                 break
-        except (URLError, OSError) as e:
+        except (URLError, OSError, HTTPException) as e:
             error = str(e)
         if attempt < attempts:
             print(f"  ↻ retrying {url}: {error}", file=sys.stderr)

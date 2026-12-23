@@ -52,12 +52,16 @@ class PluginCard(BaseModel):
     )
     display_name: str = Field(description="From the npe2 manifest, else the name.")
     summary: str = Field(description="PyPI summary of the latest release.")
-    version: str = Field(description="Latest release that isn't yanked.")
+    version: str = Field(
+        description="Newest release that isn't yanked. A pre-release only if there "
+        "is nothing else."
+    )
     first_released: date | None = Field(
-        description="Upload date of the oldest version in pypi_versions."
+        description="The earliest upload date in pypi_versions."
     )
     last_updated: date | None = Field(
-        description="Upload date of the newest version in pypi_versions."
+        description="The latest upload date in pypi_versions, which can be a "
+        "pre-release's."
     )
     authors: list[str] = Field(
         description="Author names: the author field, else the names in author_email."
@@ -179,8 +183,8 @@ class Status(BaseModel):
         "as in a local build from a copy of the data."
     )
     last_run: datetime = Field(
-        description="When the job last ran and published, UTC. Much older than "
-        "two hours means the job is failing."
+        description="When the job last ran and published, UTC. More than "
+        "a day old means the job is failing."
     )
     plugins: int = Field(description="How many plugins there are.")
 

@@ -199,3 +199,35 @@ def test_links_prefer_the_source_and_keep_a_separate_website():
         ("github", "ada/napari-foo", "https://github.com/ada/napari-foo"),
         ("website", "Website", "https://foo.example.org"),
     ]
+
+
+def test_a_path_never_becomes_another_address():
+    root = "https://github.com/o/r"
+    for repository in (Repository(root), Repository(root, "main", "packages/foo/")):
+        for path in (
+            "/javascript:alert(1)",
+            "/https://example.org",
+            "/data:text/html,",
+        ):
+            assert repository.url(path, "blob").startswith(f"{root}/blob/")
+
+
+@pytest.mark.parametrize(
+    "homepage",
+    [
+        "https://github.com/Ada/Foo",
+        "https://GitHub.com/ada/foo/",
+        "https://github.com/ada/foo#readme",
+    ],
+)
+def test_the_repository_is_not_listed_again_as_the_website(homepage):
+    info = {
+        "project_urls": {"Source": "https://github.com/ada/foo", "Homepage": homepage}
+    }
+    found = links("foo", info, plugin_repository(info, {}))
+    assert [link.kind for link in found] == ["pypi", "github"]
+
+
+def test_websites_and_groups_on_gitlab_are_not_repositories():
+    assert find_repository(["https://ada.gitlab.io/plugin/docs"]) is None
+    assert find_repository(["https://gitlab.com/groups/foo/bar"]) is None

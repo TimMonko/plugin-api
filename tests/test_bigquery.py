@@ -1,5 +1,6 @@
 import sys
 from datetime import UTC, datetime, timedelta
+from http.client import IncompleteRead
 from pathlib import Path
 
 import pytest
@@ -138,3 +139,24 @@ def test_a_package_pypi_cannot_serve_keeps_the_last_runs_copy(tmp_path, monkeypa
     name, info, fresh = bigquery._fetch_package_info("napari-foo", {})
     assert (info, fresh) == ({"info": {"name": "napari-foo"}}, False)
     assert bigquery._fetch_package_info("napari-new", {}) == ("napari-new", None, False)
+
+
+def test_a_deleted_package_stays_deleted_when_pypi_cannot_be_reached(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(bigquery, "PUBLIC", tmp_path)
+    monkeypatch.setattr(bigquery, "PYPI_DIR", tmp_path)
+    monkeypatch.setattr(bigquery.time, "sleep", lambda seconds: None)
+    (tmp_path / "napari-foo.json").write_text('{"info": {"name": "napari-foo"}}')
+    (tmp_path / "classifiers.json").write_text('{"deleted": {"napari-foo": []}}')
+
+    def cut_short(*args, **kwargs):
+        raise IncompleteRead(b"")
+
+    monkeypatch.setattr(bigquery, "urlopen", cut_short)
+    assert bigquery._fetch_package_info("napari-foo", {}) == ("napari-foo", {}, False)
+
+
+def test_versions_that_are_equal_keep_one_order():
+    for versions in (["1", "1.0", "0.9"], ["1.0", "0.9", "1"]):
+        assert bigquery._sorted_versions(versions) == ["1.0", "1", "0.9"]

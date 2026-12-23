@@ -63,7 +63,9 @@ COMPUTERS = [
     }
     for sys_platform, system, os_name, machine in (
         ("linux", "Linux", "posix", "x86_64"),
+        ("linux", "Linux", "posix", "aarch64"),
         ("darwin", "Darwin", "posix", "arm64"),
+        ("darwin", "Darwin", "posix", "x86_64"),
         ("win32", "Windows", "nt", "AMD64"),
     )
     for minor in range(8, 16)

@@ -189,3 +189,14 @@ def test_conda_releases_leave_out_broken_and_unlisted_files():
     assert [(r.version, r.uploaded.isoformat()) for r in found] == [
         ("1.0", "2024-01-31T09:00:00+00:00"),
     ]
+
+
+def test_an_extra_for_intel_macs_is_kept():
+    meta = {
+        "provides_extra": ["fast"],
+        "requires_dist": [
+            'numba<0.63; sys_platform == "darwin" and platform_machine == "x86_64" '
+            'and extra == "fast"'
+        ],
+    }
+    assert installing.extras(meta)[0].requirements == ["numba<0.63"]

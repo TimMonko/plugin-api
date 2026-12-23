@@ -28,3 +28,23 @@ def test_only_new_plugins_are_asked_about_in_between():
     names, later = github.plugins_to_fetch(["a", "b"], state, soon)
     assert names == ["b"]
     assert later == {"fetched": NOW.isoformat(), "plugins": ["a", "b"]}
+
+
+def test_a_plugin_that_failed_is_asked_about_again(tmp_path, monkeypatch):
+    asked = []
+
+    def summary(name):
+        asked.append(name)
+        if name == "down":
+            raise OSError("connection reset")
+        raise ValueError("no github repo")
+
+    monkeypatch.setattr(github, "FETCHED", tmp_path / "github-fetched.json")
+    monkeypatch.setattr(github, "active_plugins", lambda: ["down", "no-repo"])
+    monkeypatch.setattr(github, "repo_summary", summary)
+    monkeypatch.setattr(
+        github, "org_repo", lambda name: ("o", "r") if name == "down" else None
+    )
+    github.fetch_all_github_info()
+    github.fetch_all_github_info()
+    assert sorted(asked) == ["down", "down", "no-repo"]

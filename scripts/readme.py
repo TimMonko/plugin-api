@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import logging
 import re
+from collections.abc import Iterable
 from html import escape
 from urllib.parse import urlsplit
 
@@ -45,6 +46,11 @@ MISSING_LEXERS = [
     "{warning}",
 ]
 
+# One README mustn't hold up the rest: some lexers take minutes on a large block,
+# and so does very deep nesting. The longest README today is under 100,000.
+MAX_CODE = 20_000
+MAX_README = 200_000
+
 logger = logging.getLogger(__name__)
 
 
@@ -69,9 +75,12 @@ def _highlight_code(code, lang_name, lang_attrs):
     own <pre><code>, and Pygments' <div><pre> ended up inside that, giving
     every code block two backgrounds and two sets of padding.
     """
-    lexer = _lexer_for(lang_name)
     # nowrap: only the highlighted spans; the <pre> is written here.
-    spans = highlight(code, lexer, HtmlFormatter(nowrap=True))
+    spans = (
+        escape(code)
+        if len(code) > MAX_CODE
+        else highlight(code, _lexer_for(lang_name), HtmlFormatter(nowrap=True))
+    )
     lang_class = f' class="language-{escape(lang_name)}"' if lang_name else ""
     return f'<pre class="highlight"><code{lang_class}>{spans}</code></pre>\n'
 
@@ -95,6 +104,11 @@ def _code_block_plugin(md):
     md.renderer.rules["code_block"] = _render_code_block
 
 
+# GitHub's page about a file; /raw/ is the file.
+_GITHUB_BLOB = re.compile(r"(https://github\.com/[^/]+/[^/]+)/blob/")
+_SAFE_SCHEMES = {"http", "https", "mailto", "tel"}
+
+
 def resolve_readme_url(
     url: str, repository: Repository | None, kind: str
 ) -> str | None:
@@ -104,15 +118,25 @@ def resolve_readme_url(
     the README; on the hub it would point into the hub and 404. So a
     relative URL points at the file in the plugin's repository, and when
     no repository is known (or the URL is empty) it is dropped: a link
-    becomes its text, an image goes. Absolute URLs, in-page anchors and
-    data: URLs are left alone.
+    becomes its text, an image goes. Absolute URLs and in-page anchors are
+    left alone, but an image linked by its page on GitHub gets the file.
+
+    nh3 checks an address before this changes it, not after. So whatever
+    comes out is checked here again: no javascript:, however it was hidden.
     """
     url = url.strip()
-    if url.startswith(("#", "//")) or urlsplit(url).scheme:
-        return url
-    if not url or repository is None:
+    try:
+        if not url.startswith(("#", "//")) and not urlsplit(url).scheme:
+            if not url or repository is None:
+                return None
+            url = repository.url(url, kind)
+        if url.startswith("#"):
+            return url
+        if urlsplit(url, scheme="https").scheme not in _SAFE_SCHEMES:
+            return None
+    except ValueError:  # not an address: "http://[bad"
         return None
-    return repository.url(url, kind)
+    return _GITHUB_BLOB.sub(r"\1/raw/", url) if kind == "raw" else url
 
 
 def _resolve_srcset(srcset: str, repository: Repository | None) -> str | None:
@@ -134,19 +158,54 @@ md = (
     # GitHub-style heading ids, so a README's own #section links work.
     .use(anchors_plugin, max_level=6)
 )
+# Only what is written as an address is a link: README.md and widget.py aren't.
+md.linkify.set({"fuzzy_link": False})
 
 
-def render_readme(markdown: str, repository: Repository | None) -> str:
-    """A plugin's README as HTML, without its first heading.
+# Headings that are a section even when they are the only one of their size.
+_SECTIONS = {
+    "about",
+    "description",
+    "installation",
+    "introduction",
+    "overview",
+    "usage",
+}
 
-    The page already shows the plugin's name, which is what a README's
-    first "# heading" usually says. Relative links and images point into
-    the repository (see resolve_readme_url).
+
+def _letters(text: str) -> str:
+    return re.sub(r"[\W_]+|napari", "", text.lower())
+
+
+def _title(tokens: list, names: Iterable[str]) -> int | None:
+    """Where the README's title is in its tokens: the first heading, if it's a
+    top-level one that says the plugin's name or is the only one of its kind.
+    Badges and a logo may come before it. A README that starts with
+    "# Installation" and has more like it has no title."""
+    headings = [i for i, token in enumerate(tokens) if token.type == "heading_open"]
+    if not headings or tokens[headings[0]].tag != "h1":
+        return None
+    text = _letters(tokens[headings[0] + 1].content)
+    named = any(_letters(name) and _letters(name) in text for name in names)
+    alone = sum(tokens[i].tag == "h1" for i in headings) == 1 and text not in _SECTIONS
+    return headings[0] if named or alone else None
+
+
+def render_readme(
+    markdown: str, repository: Repository | None, names: Iterable[str] = ()
+) -> str:
+    """A plugin's README as HTML, without its title.
+
+    The page already shows the plugin's name, which is what the title says;
+    names are the plugin's. Relative links and images point into the
+    repository (see resolve_readme_url).
     """
-    lines = markdown.split("\n")
-    if lines and lines[0].startswith("#"):
-        lines = lines[1:]
-    return sanitize_readme_html(md.render("\n".join(lines)), repository)
+    env: dict = {}
+    tokens = md.parse(markdown[:MAX_README], env)
+    title = _title(tokens, names)
+    if title is not None:
+        del tokens[title : title + 3]  # its start, text and end
+    return sanitize_readme_html(md.renderer.render(tokens, md.options, env), repository)
 
 
 # What a README may keep, on top of nh3's defaults (the common formatting
