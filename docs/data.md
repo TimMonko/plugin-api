@@ -51,3 +51,24 @@ the run fails instead, because a stale list would look like a good one.
 
 **Spam is kept out by hand.** [`denylist.toml`](../denylist.toml) names PyPI
 users whose packages are never listed, each with a reason.
+
+## BigQuery: which packages are plugins
+
+PyPI can't be searched by classifier, but Google hosts a public copy of PyPI's
+metadata in BigQuery, which can. `scripts/bigquery.py` asks it one question:
+which packages, in which versions, have `Framework :: napari`? That's all it's
+used for.
+
+Google charges by how much of the table a question reads. Asking about every
+release reads about 8 GB; asking only about files uploaded recently reads about
+0.04 GB. So a run normally asks from two days before the last run, and adds the
+answer to `bigquery.json`. Once a week it asks about everything, in case
+something was missed. That comes to roughly 50 GB a month, and the first
+1,000 GB are free.
+
+The answer to that weekly question replaces the list. If more than 5% of the
+packages are missing from it, the run fails and the old list stays, because
+packages don't normally disappear from BigQuery. To accept the shorter list, run
+it with `ALLOW_FEWER_PLUGINS=1`.
+
+To ask about everything now, run it with `BIGQUERY_FULL=1`.
