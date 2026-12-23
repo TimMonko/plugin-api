@@ -37,3 +37,4 @@ nearly free, and hard to break: if a run fails, the last good files stay up.
 - [v0.md](v0.md): the addresses napari uses today, and why they're frozen
 - [deploying.md](deploying.md): the job that publishes, its keys, and what to
   do when it fails
+- [v1.md](v1.md): using v1, how each fact is worked out, and how it may change
