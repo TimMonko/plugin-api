@@ -21,6 +21,14 @@ Then get the data. Most tests don't need it, but building the API does:
 git clone --depth 1 https://github.com/napari/plugin-api-data public
 ```
 
+## Build the API
+
+```bash
+python scripts/build_site.py     # writes site/
+```
+
+Every address is a file in `site/`: `/api/plugins` is `site/api/plugins`.
+
 ## Check your change
 
 ```bash

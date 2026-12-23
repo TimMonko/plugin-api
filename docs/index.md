@@ -34,3 +34,4 @@ nearly free, and hard to break: if a run fails, the last good files stay up.
 ## Where to read next
 
 - [data.md](data.md): what data there is, where it comes from, and how fresh it is
+- [v0.md](v0.md): the addresses napari uses today, and why they're frozen
