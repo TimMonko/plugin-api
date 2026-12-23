@@ -42,6 +42,15 @@ DEVELOPMENT_EXTRAS = {
 # than this: the bot's version PR needs a few days.
 CONDA_GRACE = timedelta(days=10)
 PYTHON_CLASSIFIER = re.compile(r"Programming Language :: Python :: (3\.\d+)")
+# What each "Operating System ::" classifier means, by how it starts.
+OPERATING_SYSTEMS = {
+    "OS Independent": {"Windows", "macOS", "Linux"},
+    "Microsoft": {"Windows"},
+    "MacOS": {"macOS"},
+    "POSIX :: Linux": {"Linux"},
+    "POSIX": {"macOS", "Linux"},
+    "Unix": {"macOS", "Linux"},
+}
 # The computers a requirement's marker may name (";sys_platform == 'win32'").
 COMPUTERS = [
     {
@@ -161,6 +170,17 @@ def python_versions(
             if came_out <= released.isoformat() and _allows(required, python)
         }
     return sorted(found or named, key=Version)
+
+
+def operating_systems(classifiers: list[str]) -> list[str]:
+    """The operating systems a plugin's classifiers name; none if it doesn't say."""
+    found: set[str] = set()
+    for classifier in classifiers:
+        topic, _, system = classifier.partition(" :: ")
+        if topic == "Operating System":
+            starts = (s for s in OPERATING_SYSTEMS if system.startswith(s))
+            found |= OPERATING_SYSTEMS.get(next(starts, ""), set())
+    return [system for system in ("Windows", "macOS", "Linux") if system in found]
 
 
 def requirements(meta: dict) -> list[str]:

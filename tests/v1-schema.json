@@ -219,6 +219,19 @@
       "description": "What pip enforces, as declared, e.g. \">=3.10\": to check against the Python someone has.",
       "title": "Requires Python"
     },
+    "operating_systems": {
+      "description": "What its classifiers say it runs on: all three for \"OS Independent\", macOS and Linux for \"POSIX\" or \"Unix\". Empty if it doesn't say.",
+      "items": {
+        "enum": [
+          "Windows",
+          "macOS",
+          "Linux"
+        ],
+        "type": "string"
+      },
+      "title": "Operating Systems",
+      "type": "array"
+    },
     "reads": {
       "description": "Reader filename patterns, as declared, e.g. \"*.TIF\". napari matches files against these.",
       "items": {
@@ -329,14 +342,6 @@
         "type": "string"
       },
       "title": "Requirements",
-      "type": "array"
-    },
-    "operating_systems": {
-      "description": "From \"Operating System ::\" classifiers.",
-      "items": {
-        "type": "string"
-      },
-      "title": "Operating Systems",
       "type": "array"
     },
     "widgets": {
@@ -452,6 +457,7 @@
     "plugin_types",
     "python_versions",
     "requires_python",
+    "operating_systems",
     "reads",
     "writes",
     "read_formats",
@@ -464,7 +470,6 @@
     "conda_current",
     "extras",
     "requirements",
-    "operating_systems",
     "widgets",
     "sample_data",
     "themes",

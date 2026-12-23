@@ -84,6 +84,11 @@ class PluginCard(BaseModel):
         description='What pip enforces, as declared, e.g. ">=3.10": to check '
         "against the Python someone has."
     )
+    operating_systems: list[Literal["Windows", "macOS", "Linux"]] = Field(
+        description="What its classifiers say it runs on: all three for "
+        '"OS Independent", macOS and Linux for "POSIX" or "Unix". Empty if it '
+        "doesn't say."
+    )
     reads: list[str] = Field(
         description='Reader filename patterns, as declared, e.g. "*.TIF". napari '
         "matches files against these."
@@ -129,9 +134,6 @@ class PluginRecord(PluginCard):
     requirements: list[str] = Field(
         description="What a plain install requires: requires-dist without the "
         "requirements of an extra."
-    )
-    operating_systems: list[str] = Field(
-        description='From "Operating System ::" classifiers.'
     )
     widgets: list[str] = Field(description="Widget display names.")
     sample_data: list[str] = Field(description="Sample data display names.")

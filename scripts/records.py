@@ -20,6 +20,7 @@ from installing import (
     conda_releases,
     extras,
     newest,
+    operating_systems,
     python_versions,
     releases,
     requirements,
@@ -31,7 +32,6 @@ from repository import links, plugin_repository
 
 API_PATH = Path("api") / "v1"
 
-OS_CLASSIFIER = "Operating System :: "
 # Short names for licences that authors paste in full.
 LICENSE_PHRASES = {
     "BSD 3-Clause": "BSD-3-Clause",
@@ -151,6 +151,7 @@ def build_record(
             classifiers, requires_python, last_updated, python_releases or {}
         ),
         requires_python=requires_python,
+        operating_systems=operating_systems(classifiers),
         reads=reads,
         writes=writes,
         read_formats=read_formats(reads),
@@ -170,11 +171,6 @@ def build_record(
         releases=releases(pypi, pypi_versions),
         conda_releases=conda_releases(conda),
         requirements=requirements(meta or info),
-        operating_systems=[
-            c.removeprefix(OS_CLASSIFIER)
-            for c in classifiers
-            if c.startswith(OS_CLASSIFIER)
-        ],
         widgets=widgets,
         sample_data=sample_data,
         themes=themes,

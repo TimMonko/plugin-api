@@ -80,7 +80,7 @@ def test_facts(record):
     assert record.plugin_types == ["reader", "writer", "widget"]
     assert record.reads == ["*.bar", "*.foo"]
     assert record.python_versions == ["3.10", "3.12"]
-    assert record.operating_systems == ["OS Independent"]
+    assert record.operating_systems == ["Windows", "macOS", "Linux"]
     assert record.conda_name == "conda-forge/napari-foo"
 
 

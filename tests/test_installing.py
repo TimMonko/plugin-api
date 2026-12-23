@@ -85,6 +85,25 @@ def test_python_versions(listed, requires_python, expected):
     assert found == expected
 
 
+@pytest.mark.parametrize(
+    ("listed", "expected"),
+    [
+        (["OS Independent"], ["Windows", "macOS", "Linux"]),
+        (["MacOS :: MacOS X", "Microsoft :: Windows"], ["Windows", "macOS"]),
+        (["Microsoft :: Windows :: Windows 11"], ["Windows"]),
+        (["POSIX :: Linux"], ["Linux"]),
+        (["POSIX"], ["macOS", "Linux"]),
+        (["Unix"], ["macOS", "Linux"]),
+        (["Android"], []),
+        ([], []),
+    ],
+)
+def test_operating_systems(listed, expected):
+    classifiers = ["Framework :: napari"]
+    classifiers += [f"Operating System :: {system}" for system in listed]
+    assert installing.operating_systems(classifiers) == expected
+
+
 def test_the_newest_stable_release_is_not_a_release_candidate():
     versions = ["2.0rc1", "1.10", "1.9", "not a version"]
     assert installing.newest(versions, stable=True) == "1.10"
