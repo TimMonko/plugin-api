@@ -23,7 +23,7 @@ MANIFESTS = PUBLIC / "manifest"
 )
 def test_manifests_are_valid(mf_file):
     """load and verify each manifest"""
-    with mf_file.open() as f:
+    with mf_file.open(encoding="utf-8") as f:
         data = json.load(f)
 
     assert data["name"], "package has no name"
