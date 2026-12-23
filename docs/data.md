@@ -31,3 +31,23 @@ so `Napari_Foo` is `napari-foo`.
 
 Files of plugins that have since been withdrawn stay, so a file existing doesn't
 mean the plugin is still listed. `index.json` says what is.
+
+## PyPI: what a package is
+
+For every package that might be a plugin, `scripts/bigquery.py` reads
+`https://pypi.org/pypi/<name>/json` and saves it. PyPI has the last word on
+three things: whether the package still exists, which versions were yanked, and
+whether its newest release still has the napari classifier. The answer sorts
+packages in `classifiers.json` into `active`, `withdrawn`, `deleted` and
+`denied`.
+
+**Most packages haven't changed since the last run.** PyPI gives each answer a
+tag (an ETag), kept in `etags.json`. We send it back, and PyPI answers "not
+modified" instead of sending the same data again.
+
+**One bad request doesn't stop the run.** A package that can't be reached after
+a few tries keeps its copy from last time. If more than 5% can't be reached,
+the run fails instead, because a stale list would look like a good one.
+
+**Spam is kept out by hand.** [`denylist.toml`](../denylist.toml) names PyPI
+users whose packages are never listed, each with a reason.

@@ -8,7 +8,24 @@ updates:
       interval: "monthly"
     commit-message:
       prefix: "ci(dependabot):"
+    # Only propose a release once it is a week old, so a compromised or
+    # broken release has time to be noticed and pulled.
+    cooldown:
+      default-days: 7
     groups:
       github-actions:
         patterns:
           - "*"
+
+  # npe2 is pinned so the published data only changes shape when we bump it;
+  # Dependabot proposes each new release as a PR.
+  - package-ecosystem: "pip"
+    directory: "/"
+    schedule:
+      interval: "monthly"
+    commit-message:
+      prefix: "deps(dependabot):"
+    cooldown:
+      default-days: 7
+    allow:
+      - dependency-name: "npe2"

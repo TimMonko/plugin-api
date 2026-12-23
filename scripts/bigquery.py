@@ -11,10 +11,13 @@ Requires Google Cloud credentials, e.g. via GOOGLE_APPLICATION_CREDENTIALS.
 
 import json
 import sys
+import time
+import tomllib
 from concurrent.futures import ThreadPoolExecutor
+from http.client import HTTPException
 from pathlib import Path
-from urllib.error import HTTPError
-from urllib.request import urlopen
+from urllib.error import HTTPError, URLError
+from urllib.request import Request, urlopen
 
 from google.cloud import bigquery
 from packaging.utils import canonicalize_name
@@ -22,7 +25,14 @@ from packaging.version import InvalidVersion, Version
 
 PUBLIC = Path(__file__).parent.parent / "public"
 PYPI_DIR = PUBLIC / "pypi"
+DENYLIST = Path(__file__).parent.parent / "denylist.toml"
+# PyPI's ETag for each package's JSON, as last fetched: sent back, PyPI answers
+# 304 Not Modified for a package that hasn't changed, and the saved copy is used.
+ETAGS = PUBLIC / "etags.json"
 CLASSIFIER = "Framework :: napari"
+# fail the run, rather than publish a stale index, if more packages than this
+# could not be fetched from PyPI
+MAX_STALE_FRACTION = 0.05
 QUERY = """
 SELECT
   name,
@@ -74,17 +84,66 @@ def _find_by_classifier(classifier: str) -> dict[str, list[str]]:
     }
 
 
-def _fetch_package_info(normalized_name: str) -> tuple[str, dict | None]:
-    try:
-        with urlopen(f"https://pypi.org/pypi/{normalized_name}/json") as f:
-            info = json.load(f)
-    except HTTPError as e:
-        if e.code == 404:
-            return normalized_name, {}
-        print(f"  ⚠️ HTTP {e.code} fetching {normalized_name}", file=sys.stderr)
-        return normalized_name, None
-    (PYPI_DIR / f"{normalized_name}.json").write_text(json.dumps(info, indent=2))
-    return normalized_name, info
+def _previous_package_info(normalized_name: str) -> dict | None:
+    """The package's PyPI JSON from the last successful run, if there is one."""
+    path = PYPI_DIR / f"{normalized_name}.json"
+    if not path.exists():
+        return None
+    return json.loads(path.read_text())
+
+
+def _was_deleted(normalized_name: str) -> bool:
+    """Whether the last run found it deleted: its old JSON is still there, but
+    mustn't bring it back."""
+    path = PUBLIC / "classifiers.json"
+    return path.exists() and normalized_name in json.loads(path.read_text())["deleted"]
+
+
+def _fetch_package_info(
+    normalized_name: str, etags: dict[str, str], attempts: int = 4
+) -> tuple[str, dict | None, bool]:
+    """Fetch a package's PyPI JSON, as (name, info, fresh).
+
+    Network errors and HTTP 5xx are retried. If PyPI still can't be reached,
+    the copy saved by the last run is used instead (fresh is False), so one
+    bad request doesn't stop the index. A 404 returns {}: the package is gone.
+    With a known ETag, an unchanged package costs a 304 and the saved copy.
+    """
+    url = f"https://pypi.org/pypi/{normalized_name}/json"
+    saved = PYPI_DIR / f"{normalized_name}.json"
+    headers = {}
+    if normalized_name in etags and saved.exists():
+        headers["If-None-Match"] = etags[normalized_name]
+    for attempt in range(1, attempts + 1):
+        try:
+            with urlopen(Request(url, headers=headers), timeout=30) as f:
+                info = json.load(f)
+                etag = f.headers.get("ETag")
+        except HTTPError as e:
+            if e.code == 304:
+                return normalized_name, _previous_package_info(normalized_name), True
+            if e.code == 404:
+                etags.pop(normalized_name, None)
+                return normalized_name, {}, True
+            error = f"HTTP {e.code}"
+            if e.code < 500:
+                break
+        except (URLError, OSError, HTTPException, ValueError) as e:
+            # dropped connections, timeouts, SSL errors and answers cut short
+            # or not JSON are transient
+            error = str(e)
+        else:
+            saved.write_text(json.dumps(info, indent=2))
+            if etag:
+                etags[normalized_name] = etag
+            return normalized_name, info, True
+        if attempt < attempts:
+            print(f"  ↻ retrying {normalized_name}: {error}", file=sys.stderr)
+            time.sleep(2**attempt)
+    print(f"  ⚠️ {error} fetching {normalized_name}", file=sys.stderr)
+    if _was_deleted(normalized_name):
+        return normalized_name, {}, False
+    return normalized_name, _previous_package_info(normalized_name), False
 
 
 def _prune_yanked_versions(info, versions):
@@ -96,8 +155,16 @@ def _prune_yanked_versions(info, versions):
     ]
 
 
+def _is_denied(info, denied_users) -> bool:
+    """Whether any PyPI owner of the package is a denied user."""
+    roles = (info.get("ownership") or {}).get("roles") or []
+    return any((role.get("user") or "").lower() in denied_users for role in roles)
+
+
 def main():
     PYPI_DIR.mkdir(exist_ok=True, parents=True)
+    denylist = tomllib.loads(DENYLIST.read_text(encoding="utf-8"))
+    denied_users = {user.lower() for user in denylist["users"]}
     all_packages_with_classifier = _find_by_classifier(CLASSIFIER)
     if not all_packages_with_classifier:
         # never overwrite classifiers.json with an empty index
@@ -106,20 +173,29 @@ def main():
     active = {}
     withdrawn = {}
     deleted = {}
+    denied = {}
+    etags = json.loads(ETAGS.read_text()) if ETAGS.exists() else {}
 
     with ThreadPoolExecutor() as pool:
         icon = {
             "active": "✅",
             "withdrawn": "🔵",
             "deleted": "❌",
+            "denied": "⛔",
             "error": "⚠️",
         }
-        for normalized_name, info in pool.map(
-            _fetch_package_info, all_packages_with_classifier
+        stale = []
+        for normalized_name, info, fresh in pool.map(
+            lambda name: _fetch_package_info(name, etags),
+            all_packages_with_classifier,
         ):
+            if not fresh:
+                stale.append(normalized_name)
             if info is None:
                 print(f"{icon['error']} {normalized_name} (could not fetch info)")
                 continue
+            if not fresh:
+                print(f"{icon['error']} {normalized_name} (using the last run's info)")
 
             status = "active"
             versions = _prune_yanked_versions(
@@ -129,6 +205,10 @@ def main():
             if not versions:
                 deleted[normalized_name] = versions
                 status = "deleted"
+
+            if status == "active" and _is_denied(info, denied_users):
+                denied[normalized_name] = versions
+                status = "denied"
 
             if status == "active" and CLASSIFIER not in info["info"].get(
                 "classifiers", []
@@ -144,13 +224,23 @@ def main():
 
             print(f"{icon[status]} {normalized_name}")
 
+    if len(stale) > MAX_STALE_FRACTION * len(all_packages_with_classifier):
+        raise RuntimeError(
+            f"Could not fetch {len(stale)} of {len(all_packages_with_classifier)} "
+            "packages from PyPI; not writing classifiers.json"
+        )
+    if stale:
+        print(f"⚠️ could not fetch from PyPI: {', '.join(sorted(stale))}")
+
     # sort by normalized name
     output = {
         "active": dict(sorted(active.items())),
         "withdrawn": dict(sorted(withdrawn.items())),
         "deleted": dict(sorted(deleted.items())),
+        "denied": dict(sorted(denied.items())),
     }
     (PUBLIC / "classifiers.json").write_text(json.dumps(output, indent=2))
+    ETAGS.write_text(json.dumps(dict(sorted(etags.items())), indent=2))
 
 
 if __name__ == "__main__":

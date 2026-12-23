@@ -1,4 +1,4 @@
-git+https://github.com/napari/npe2.git
+npe2==0.10.2
 packaging
 pytest
 gql[requests]
