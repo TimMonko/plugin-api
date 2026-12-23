@@ -49,6 +49,15 @@ def test_requirements_are_a_plain_installs():
     assert installing.requirements({}) == []
 
 
+PYTHONS = {
+    "3.9": "2020-10-05",
+    "3.10": "2021-10-04",
+    "3.11": "2022-10-24",
+    "3.12": "2023-10-02",
+    "3.13": "2024-10-07",
+}
+
+
 def _classifiers(*versions):
     return [f"Programming Language :: Python :: {v}" for v in ("3", *versions)]
 
@@ -68,7 +77,10 @@ def _classifiers(*versions):
 )
 def test_python_versions(listed, requires_python, expected):
     found = installing.python_versions(
-        _classifiers(*listed), requires_python, released=date(2024, 6, 1)
+        _classifiers(*listed),
+        requires_python,
+        released=date(2024, 6, 1),
+        python_releases=PYTHONS,
     )
     assert found == expected
 

@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).parent.parent))
 sys.path.insert(0, str(Path(__file__).parent))
 import conda_forge  # noqa: E402
 import feedstocks  # noqa: E402
+import python_releases  # noqa: E402
 
 from lib.pyapi import github  # noqa: E402
 
@@ -179,5 +180,8 @@ if __name__ == "__main__":
     (PUBLIC / "index.json").write_text(
         json.dumps({x["normalized_name"]: x["version"] for x in PYPI_INDEX}, indent=2)
     )
+
+    # for the v1 record: which Pythons a plugin could have been tried with
+    python_releases.update(PUBLIC)
 
     github.fetch_all_github_info()

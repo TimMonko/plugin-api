@@ -41,6 +41,7 @@ FETCH_STATE = {
     "conda-shards.json",
     "github-fetched.json",
     "feedstocks.json",
+    "python-releases.json",
 }
 # Files in public/ that are also served under /api/<route>.
 API_ALIASES = {

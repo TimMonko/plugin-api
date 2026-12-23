@@ -42,19 +42,6 @@ DEVELOPMENT_EXTRAS = {
 # than this: the bot's version PR needs a few days.
 CONDA_GRACE = timedelta(days=10)
 PYTHON_CLASSIFIER = re.compile(r"Programming Language :: Python :: (3\.\d+)")
-# When each Python came out. Add a line for a new one (each October).
-PYTHON_RELEASED = {
-    "3.6": date(2016, 12, 23),
-    "3.7": date(2018, 6, 27),
-    "3.8": date(2019, 10, 14),
-    "3.9": date(2020, 10, 5),
-    "3.10": date(2021, 10, 4),
-    "3.11": date(2022, 10, 24),
-    "3.12": date(2023, 10, 2),
-    "3.13": date(2024, 10, 7),
-    "3.14": date(2025, 10, 7),
-    "3.15": date(2026, 10, 9),
-}
 # The computers a requirement's marker may name (";sys_platform == 'win32'").
 COMPUTERS = [
     {
@@ -150,13 +137,17 @@ def _allows(requires_python: SpecifierSet, python: str) -> bool:
 
 
 def python_versions(
-    classifiers: list[str], requires_python: str | None, released: date | None
+    classifiers: list[str],
+    requires_python: str | None,
+    released: date | None,
+    python_releases: dict[str, str],
 ) -> list[str]:
     """The Python versions a plugin says it supports, oldest first.
 
     The ones its classifiers name, without any that requires-python rules out.
     With none left, every Python that requires-python allows and that was out
-    when the plugin was released: a newer one can't have been tried."""
+    when the plugin was released: a newer one can't have been tried.
+    python_releases is python-releases.json: {"3.12": "2023-10-02", ...}."""
     named = {m[1] for c in classifiers if (m := PYTHON_CLASSIFIER.fullmatch(c))}
     try:
         required = SpecifierSet(requires_python or "")
@@ -166,8 +157,8 @@ def python_versions(
     if not found and required and released:
         found = {
             python
-            for python, came_out in PYTHON_RELEASED.items()
-            if came_out <= released and _allows(required, python)
+            for python, came_out in python_releases.items()
+            if came_out <= released.isoformat() and _allows(required, python)
         }
     return sorted(found or named, key=Version)
 

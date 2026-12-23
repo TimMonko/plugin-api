@@ -30,6 +30,7 @@ def site(tmp_path):
         "etags.json": {},
         "github-fetched.json": {},
         "feedstocks.json": {},
+        "python-releases.json": {},
     }
     for rel, data in files.items():
         path = public / rel
@@ -76,6 +77,7 @@ def test_fetch_state_is_not_published(site):
     assert not (site / "etags.json").exists()
     assert not (site / "github-fetched.json").exists()
     assert not (site / "feedstocks.json").exists()
+    assert not (site / "python-releases.json").exists()
 
 
 def test_api_aliases_match_public(site):

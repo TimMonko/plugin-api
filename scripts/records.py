@@ -91,12 +91,13 @@ def build_record(
     conda_name: str | None,
     conda: dict | None = None,
     feedstock: dict | None = None,
+    python_releases: dict[str, str] | None = None,
     as_of: date | None = None,
 ) -> PluginRecord:
     """The record for one plugin, from its extended_summary entry, its npe2
-    manifest, its PyPI JSON, its conda package name, conda/<name>.json and its
-    entry in feedstocks.json (any may be empty). as_of is the day judgements
-    like conda_current are made for (today by default)."""
+    manifest, its PyPI JSON, its conda package name, conda/<name>.json, its
+    entry in feedstocks.json and python-releases.json (any may be empty). as_of
+    is the day judgements like conda_current are made for (today by default)."""
     conda = conda or {}
     feedstock = feedstock or {}
     name = summary["normalized_name"]
@@ -146,7 +147,9 @@ def build_record(
         license=_license(info or meta),
         links=links(name, info, repository),
         plugin_types=plugin_types,
-        python_versions=python_versions(classifiers, requires_python, last_updated),
+        python_versions=python_versions(
+            classifiers, requires_python, last_updated, python_releases or {}
+        ),
         requires_python=requires_python,
         reads=reads,
         writes=writes,
@@ -194,6 +197,7 @@ def build_records(public_dir: Path) -> list[PluginRecord]:
     summaries = json.loads((public_dir / "extended_summary.json").read_text())
     conda = _read(public_dir / "conda.json")
     feedstocks = _read(public_dir / "feedstocks.json").get("packages") or {}
+    python_releases = _read(public_dir / "python-releases.json")
     records = []
     for summary in summaries:
         name = summary.setdefault(
@@ -207,6 +211,7 @@ def build_records(public_dir: Path) -> list[PluginRecord]:
                 conda.get(name),
                 _read(public_dir / "conda" / f"{name}.json"),
                 feedstocks.get(name),
+                python_releases,
             )
         )
     return sorted(records, key=lambda r: r.name)
