@@ -117,3 +117,18 @@ room, so a run can be late, or be skipped.
 | BigQuery and anaconda.org, everything | once a week |
 
 A run that finds nothing new commits nothing.
+
+## Feedstocks: who maintains the conda-forge package?
+
+anaconda.org doesn't say who maintains a package. `scripts/feedstocks.py` reads
+conda-forge's own data for that: which feedstock builds the package, and the
+people and teams listed in its recipe. It's kept in `feedstocks.json`, refreshed
+once a day, and used only by v1.
+
+## Python: when did each version come out?
+
+v1 uses this to work out which Pythons a plugin could have been tried with.
+`scripts/python_releases.py` reads the dates from
+[Python's own release calendar](https://peps.python.org/api/release-cycle.json) on
+every run, so a new Python shows up by itself. They're kept in
+`python-releases.json`; if the calendar can't be read, the last dates stay.
