@@ -7,6 +7,8 @@ published.
 
 import json
 import logging
+import os
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -16,6 +18,25 @@ logger = logging.getLogger(__name__)
 
 PUBLIC = Path(__file__).parent.parent / "public"
 MANIFESTS = PUBLIC / "manifest"
+# More plugins than this gone at once is our mistake, not their authors'. From
+# 2024-02 to 2026-12 the biggest drop between two runs was 2.5%.
+MAX_FEWER = 0.10
+
+
+@pytest.mark.skipif(not (PUBLIC / ".git").exists(), reason="needs the last list")
+@pytest.mark.skipif(bool(os.getenv("ALLOW_FEWER_PLUGINS")), reason="told to allow it")
+def test_the_list_of_plugins_did_not_shrink():
+    """compare the new list with the last one saved in the data repository"""
+    last = subprocess.run(
+        ["git", "-C", str(PUBLIC), "show", "HEAD:index.json"],
+        capture_output=True,
+        check=True,
+    ).stdout
+    before = set(json.loads(last))
+    gone = sorted(before - set(json.loads((PUBLIC / "index.json").read_text())))
+    assert len(gone) <= MAX_FEWER * len(before), (
+        f"{len(gone)} of {len(before)} plugins are gone, such as {gone[:5]}"
+    )
 
 
 @pytest.mark.parametrize(

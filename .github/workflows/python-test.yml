@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+    # labeled: the label "preview" asks for a preview (preview.yml).
+    types: [opened, synchronize, reopened, labeled]
 
 permissions:
   contents: read
@@ -52,3 +54,25 @@ jobs:
       - name: Run pytest
         run: |
           pytest tests/ -v
+
+      # Every file of the API, from real data: what the update job would deploy.
+      - name: Build the API
+        run: |
+          python scripts/build_site.py --out site
+
+      # For preview.yml, which can't see the pull request's number.
+      - name: Note the pull request's number
+        if: github.event_name == 'pull_request'
+        env:
+          NUMBER: ${{ github.event.number }}
+        run: echo "$NUMBER" > pr-number
+
+      - if: github.event_name == 'pull_request'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: preview
+          path: |
+            pr-number
+            site
+            worker/src/index.js
+          retention-days: 7
