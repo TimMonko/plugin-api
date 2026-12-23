@@ -2,6 +2,15 @@ name: Update Plugin Index
 
 on:
   workflow_dispatch:
+    inputs:
+      full:
+        description: Ask BigQuery for every release, not just the last few days'
+        type: boolean
+        default: false
+      fewer:
+        description: Accept a list with far fewer plugins than the last one
+        type: boolean
+        default: false
   pull_request:
   schedule:
     # "every 2 hours"
@@ -60,6 +69,9 @@ jobs:
           python -m pip install -U pip
           python -m pip install -r requirements.txt
           python scripts/bigquery.py
+        env:
+          BIGQUERY_FULL: ${{ inputs.full && '1' || '' }}
+          ALLOW_FEWER_PLUGINS: ${{ inputs.fewer && '1' || '' }}
 
       # fetch new manifests for new/updated plugins, based on active versions found with bigquery
       - name: Fetch manifests
