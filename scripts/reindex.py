@@ -1,6 +1,6 @@
 """Build the indexes from the manifests, then add conda-forge and GitHub facts.
 
-Runs after scripts/bigquery.py and scripts/fetch_manifests.py in the daily job.
+Runs after scripts/bigquery.py and scripts/fetch_manifests.py in the update job.
 conda-forge comes from scripts/conda_forge.py (sharded repodata, anaconda.org
 only for packages that changed).
 """
