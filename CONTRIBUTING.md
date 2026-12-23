@@ -29,6 +29,14 @@ python scripts/build_site.py     # writes site/
 
 Every address is a file in `site/`: `/api/plugins` is `site/api/plugins`.
 
+To serve it as Cloudflare would, you also need Node.js 22 or newer:
+
+```bash
+cd worker
+npm ci
+npx wrangler dev                 # http://localhost:8787
+```
+
 ## Check your change
 
 ```bash
@@ -36,6 +44,8 @@ ruff check .
 ruff format .
 pytest
 ```
+
+and, if you changed the Worker, `npm test` in `worker/`.
 
 ## Getting data yourself
 
