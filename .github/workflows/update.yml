@@ -94,7 +94,7 @@ jobs:
       # Invalid data is never committed or deployed.
       - name: Validate the data
         run: |
-          python -m pytest tests/test_output.py -q
+          python -m pytest tests/test_output.py tests/test_v0.py -q
 
       # Commit the new data to <owner>/plugin-api-data. Skip on PRs: they only
       # validate.
