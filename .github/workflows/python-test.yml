@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
   pull_request:
+    # labeled: the label "preview" asks for a preview (preview.yml).
+    types: [opened, synchronize, reopened, labeled]
 
 permissions:
   contents: read

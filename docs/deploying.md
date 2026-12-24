@@ -50,8 +50,8 @@ address of their own and links it in a comment. The live API isn't touched.
 If the author can write to this repository, that happens by itself. For anyone else,
 and for Dependabot, someone who can has to look first, because the pull request's
 Worker will run in napari's Cloudflare account: read the changes, then add the label
-`preview`. That previews the newest commit and takes the label off again, so each new
-push needs another look. The repository needs a label with that name.
+`preview`. That runs the tests again, previews that commit and takes the label off, so
+each new push needs another look. The repository needs a label with that name.
 
 A preview uses the pull request's files and Worker, but `main`'s `wrangler.jsonc`.
 Previews start working once the job has deployed for the first time.
