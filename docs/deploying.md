@@ -54,6 +54,7 @@ says only `preview`, and run its Python Test again. Each new commit needs anothe
 look.
 
 A preview uses the pull request's files and Worker, but `main`'s `wrangler.jsonc`.
+Previews start working once the job has deployed for the first time.
 
 ## The keys
 
