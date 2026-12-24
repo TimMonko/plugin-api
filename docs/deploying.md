@@ -37,11 +37,23 @@ You can also start it by hand from the repository's Actions page. Tick "full" to
 ask BigQuery about every release. Started from any branch but `main`, it saves and
 deploys nothing, so that's how to try a change to a script that gets data.
 
-Pull requests don't start it. They get the ordinary tests, which build all of the
-API's files from the current data and need no keys, so they work from a fork too.
-
 Merging a pull request doesn't deploy it: the next run does, or one you start by
 hand.
+
+## Previews of pull requests
+
+A pull request doesn't start the job above. Its tests build all of the API's files
+from the current data, which needs no keys, and then
+[`preview.yml`](../.github/workflows/preview.yml) puts those on Cloudflare at an
+address of their own and links it in a comment. The live API isn't touched.
+
+If the author can write to this repository, that happens by itself. For anyone else,
+and for Dependabot, someone who can has to look first, because the pull request's
+Worker will run in napari's Cloudflare account: read the changes, leave a review that
+says only `preview`, and run its Python Test again. Each new commit needs another
+look.
+
+A preview uses the pull request's files and Worker, but `main`'s `wrangler.jsonc`.
 
 ## The keys
 
@@ -51,7 +63,7 @@ The job needs four secrets, set under Settings → Secrets and variables → Act
 |---|---|---|
 | `DATA_DEPLOY_KEY` | Writing to the data repository, and nothing else | An SSH key pair: the public half is a deploy key on plugin-api-data |
 | `GOOGLE_CREDENTIALS` | Asking BigQuery | A service account in napari's Google project |
-| `CLOUDFLARE_API_TOKEN` | Deploying | napari's Cloudflare account, from the "Edit Cloudflare Workers" template |
+| `CLOUDFLARE_API_TOKEN` | Deploying, and previews | napari's Cloudflare account, from the "Edit Cloudflare Workers" template |
 | `CLOUDFLARE_ACCOUNT_ID` | Saying which account | The same account's overview page |
 
 GitHub's data is read with the token every run already has.

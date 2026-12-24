@@ -1,0 +1,140 @@
+name: Preview
+
+# Puts the API a pull request would make on Cloudflare, at its own address, and
+# links it in a comment. The live API isn't touched.
+#
+# The files come from the pull request's Python Test run. This runs in the base
+# repository, where the keys are, so it works for pull requests from forks. It
+# never checks out or runs their code here: it copies the finished files and the
+# Worker, and uploads those with main's own wrangler and settings.
+#
+# The Worker then runs in napari's Cloudflare account. So a pull request from
+# someone without write access is previewed only once someone with it has looked at
+# its newest commit: they review it with the one word "preview" and run its Python
+# Test again. A review belongs to a commit, so the next push needs another look.
+#
+# (workflow_run starts from the default branch's copy of this file, so a change
+# here takes effect once it's on main.)
+
+on:
+  # Never runs pull request code; checks the files belong to the pull request
+  # they name (see above).
+  workflow_run: # zizmor: ignore[dangerous-triggers]
+    workflows: [Python Test]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  group: preview-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read # the Python Test run's artifact
+      contents: read
+      pull-requests: write # the comment
+
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: preview
+          path: ${{ runner.temp }}/preview
+          run-id: ${{ github.event.workflow_run.id }}
+          github-token: ${{ github.token }}
+
+      - id: pr
+        name: Check the files belong to the pull request they name
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          number=$(cat "$RUNNER_TEMP/preview/pr-number")
+          [[ "$number" =~ ^[0-9]+$ ]] || { echo "::error::not a pull request number: $number"; exit 1; }
+          read -r head state author < <(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" \
+            --jq '[.head.sha, .state, .user.login] | @tsv')
+          if [ "$head" != "$HEAD_SHA" ] || [ "$state" != open ]; then
+            echo "::notice::pull request $number is now at $head ($state); these files are of $HEAD_SHA"
+            exit 0
+          fi
+          can_write() {
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$1/permission" --jq .permission)" =~ ^(admin|write)$ ]]
+          }
+          # The author, then whoever reviewed this commit with "preview".
+          reviewers=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number/reviews" --paginate --jq ".[]
+            | select(.commit_id == \"$HEAD_SHA\" and (.body | test(\"^\\\\s*preview\\\\s*$\"; \"i\"))) | .user.login")
+          for person in "$author" $reviewers; do
+            if can_write "$person"; then
+              echo "number=$number" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done
+          echo "::notice::no preview: $author can't write here, and nobody who can reviewed $HEAD_SHA with \"preview\""
+
+      # main's own copy, for wrangler and its settings.
+      - if: steps.pr.outputs.number
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+
+      - if: steps.pr.outputs.number
+        uses: actions/setup-node@48b55a011bda9f5d6aeb4c2d9c7362e8dae4041e # v6.4.0
+        with:
+          node-version: "22.x"
+
+      - if: steps.pr.outputs.number
+        name: Install wrangler
+        working-directory: worker
+        run: npm ci
+
+      # A link could point at a file of this machine, and publish it.
+      - if: steps.pr.outputs.number
+        name: Put the pull request's files in place
+        run: |
+          bad=$(find "$RUNNER_TEMP/preview" -type l -print -quit)
+          [ -z "$bad" ] || { echo "::error::a link: $bad"; exit 1; }
+          cp -R "$RUNNER_TEMP/preview/site" site
+          cp "$RUNNER_TEMP/preview/worker/src/index.js" worker/src/index.js
+
+      # --no-bundle: the Worker is one file, sent as it is, so it can't pull in
+      # other files from here.
+      - if: steps.pr.outputs.number
+        id: upload
+        name: Upload it to Cloudflare
+        working-directory: worker
+        env:
+          NUMBER: ${{ steps.pr.outputs.number }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_OUTPUT_FILE_PATH: ${{ runner.temp }}/wrangler.ndjson
+        run: |
+          npx wrangler versions upload --no-bundle --preview-alias "pr-$NUMBER"
+          url=$(jq -r 'select(.type == "version-upload") | .preview_alias_url' "$WRANGLER_OUTPUT_FILE_PATH")
+          [[ "$url" == https://* ]] || { echo "::error::wrangler gave no address: $url"; exit 1; }
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - if: steps.upload.outputs.url
+        name: Link it on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ steps.pr.outputs.number }}
+          URL: ${{ steps.upload.outputs.url }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          marker="<!-- plugin-api-preview -->"
+          body="$marker
+          Preview: $URL
+          <sub>Built from $HEAD_SHA with the current data.</sub>"
+          id=$(gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" --paginate \
+            --jq ".[] | select(.body | startswith(\"$marker\")) | .id" | head -1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -f body="$body" > /dev/null
+          else
+            gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -f body="$body" > /dev/null
+          fi

@@ -13,9 +13,9 @@ from packaging.specifiers import InvalidSpecifier, SpecifierSet
 from packaging.utils import canonicalize_name
 from packaging.version import InvalidVersion, Version
 
-# Extras for working on a plugin, not for using it: not offered to users.
-DEVELOPMENT_EXTRAS = {
-    "all-dev",
+# Extras for working on a plugin, not for using it, so not offered to users. One of
+# these words is enough: "test-lint", "api-docs".
+DEVELOPMENT_WORDS = {
     "bench",
     "benchmark",
     "build",
@@ -27,16 +27,22 @@ DEVELOPMENT_EXTRAS = {
     "doc",
     "docs",
     "documentation",
+    "gallery",
     "lint",
     "linting",
     "mypy",
-    "pre-commit",
+    "precommit",
+    "pyinstaller",
+    "pypi",
+    "readthedocs",
     "release",
+    "setup",
     "style",
     "test",
     "testing",
     "tests",
     "typing",
+    "validation",
 }
 # How long conda-forge may lack a release and still count as current: the bot's
 # version PR needs a few days.
@@ -210,10 +216,15 @@ def _needs_extra(marker: Marker, extra: str) -> bool:
     )
 
 
+def _for_development(extra: str) -> bool:
+    words = extra.replace("pre-commit", "precommit").split("-")
+    return not DEVELOPMENT_WORDS.isdisjoint(words)
+
+
 def extras(meta: dict) -> list[Extra]:
     """User-facing extras and their requirements, from the core metadata."""
     names = [canonicalize_name(e) for e in meta.get("provides_extra") or []]
-    wanted = [n for n in dict.fromkeys(names) if n not in DEVELOPMENT_EXTRAS]
+    wanted = [n for n in dict.fromkeys(names) if not _for_development(n)]
     added: dict[str, list[str]] = {name: [] for name in wanted}
     for line in meta.get("requires_dist") or []:
         try:

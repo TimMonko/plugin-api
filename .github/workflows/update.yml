@@ -25,7 +25,7 @@ on:
 #
 # Started by hand from another branch, it does everything except saving and
 # deploying. Pull requests don't start it: python-test.yml checks those, with
-# the data there is.
+# the data there is, and preview.yml puts the result on Cloudflare.
 
 # The data repository is <owner>/plugin-api-data: TimMonko's on the fork,
 # napari's here, with no edit. Two runs must never commit to it at once.

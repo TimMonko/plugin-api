@@ -34,6 +34,23 @@ def test_extras_leave_out_the_ones_for_development():
     ]
 
 
+@pytest.mark.parametrize(
+    ("extra", "offered"),
+    [
+        ("test-lint", False),
+        ("api_docs", False),
+        ("all-dev", False),
+        ("pre-commit", False),
+        ("latest", True),  # a word, not a part of one
+        ("pre", True),
+        ("all", True),
+    ],
+)
+def test_one_word_makes_an_extra_a_developers(extra, offered):
+    found = installing.extras({"provides_extra": [extra], "requires_dist": []})
+    assert bool(found) is offered
+
+
 def test_an_extra_lists_what_only_another_computer_needs():
     lines = [
         f'{name}; sys_platform == "{name}" and extra == "gui"'
