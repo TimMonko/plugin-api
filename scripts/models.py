@@ -19,7 +19,10 @@ from pydantic import BaseModel, Field
 
 class Extra(BaseModel):
     name: str
-    requirements: list[str] = Field(description="What the extra adds, as declared.")
+    requirements: list[str] = Field(
+        description="What the extra adds, with any condition it has, e.g. "
+        "'napari<0.6.4; python_version < \"3.11\"'."
+    )
 
 
 class Link(BaseModel):

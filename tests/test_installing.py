@@ -58,7 +58,36 @@ def test_an_extra_lists_what_only_another_computer_needs():
     ]
     lines.append('old; python_version < "3.10" and extra == "gui"')
     found = installing.extras({"provides_extra": ["gui"], "requires_dist": lines})
-    assert found[0].requirements == ["linux", "darwin", "win32", "old"]
+    assert found[0].requirements == [
+        'linux; sys_platform == "linux"',
+        'darwin; sys_platform == "darwin"',
+        'win32; sys_platform == "win32"',
+        'old; python_version < "3.10"',
+    ]
+
+
+@pytest.mark.parametrize(
+    ("marker", "condition"),
+    [
+        ('extra == "Gui"', ""),
+        ('extra == "gui" or extra == "all"', ""),
+        ('os_name == "nt" and (extra == "gui" or extra == "all")', 'os_name == "nt"'),
+        ('python_version < "3.11" and extra == "gui"', 'python_version < "3.11"'),
+        (
+            '(os_name == "nt" or python_version < "3.11") and extra == "gui"',
+            'os_name == "nt" or python_version < "3.11"',
+        ),
+        (
+            'os_name == "nt" and python_version < "3.11" and extra == "gui"',
+            'os_name == "nt" and python_version < "3.11"',
+        ),
+    ],
+)
+def test_an_extras_requirement_keeps_its_condition(marker, condition):
+    line = f"foo>=1; {marker}"
+    found = installing.extras({"provides_extra": ["gui"], "requires_dist": [line]})
+    wanted = f"foo>=1; {condition}" if condition else "foo>=1"
+    assert found[0].requirements == [wanted]
 
 
 def test_requirements_are_a_plain_installs():
@@ -229,4 +258,6 @@ def test_an_extra_for_intel_macs_is_kept():
             'and extra == "fast"'
         ],
     }
-    assert installing.extras(meta)[0].requirements == ["numba<0.63"]
+    assert installing.extras(meta)[0].requirements == [
+        'numba<0.63; sys_platform == "darwin" and platform_machine == "x86_64"'
+    ]

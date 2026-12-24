@@ -57,8 +57,8 @@ def site(tmp_path):
         "api/manifest/napari-foo",
         "api/pypi/napari-foo",
         "api/conda/napari-foo",
-        "api/shields/napari-foo",
-        "api/shields/_unavailable",
+        "shields/napari-foo",
+        "shields/_unavailable",
         # one record per plugin
         "api/v1/plugins.json",
         "api/v1/plugins/napari-foo.json",
@@ -85,7 +85,7 @@ def test_api_aliases_match_public(site):
 
 
 def test_shield_for_known_plugin(site):
-    badge = json.loads((site / "api/shields/napari-foo").read_text())
+    badge = json.loads((site / "shields/napari-foo").read_text())
     assert badge["message"] == "napari-foo"
     assert badge["color"] == "#0074B8"
     assert badge["logoSvg"].startswith("<svg")

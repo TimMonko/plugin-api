@@ -10,8 +10,8 @@ const FILES = {
   "/api/conda-map": { "napari-foo": "conda-forge/napari-foo" },
   "/api/manifest/napari-foo": { name: "napari-foo" },
   "/api/pypi/napari-foo": ["1.0"],
-  "/api/shields/napari-foo": { message: "napari-foo", color: "#0074B8" },
-  "/api/shields/_unavailable": { message: "unavailable", color: "#82001A" },
+  "/shields/napari-foo": { message: "napari-foo", color: "#0074B8" },
+  "/shields/_unavailable": { message: "unavailable", color: "#82001A" },
 };
 
 const env = {

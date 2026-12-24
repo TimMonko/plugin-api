@@ -10,7 +10,10 @@ static host can serve it without running code:
 - The ``/api/...`` routes are written without a ``.json`` extension:
   ``api/plugins``, ``api/extended_summary``, ``api/conda-map``,
   ``api/readers``, ``api/manifest/<name>``, ``api/pypi/<name>``,
-  ``api/conda/<name>``, and one ``api/shields/<name>`` badge per plugin.
+  ``api/conda/<name>``.
+- ``shields/<name>`` is a plugin's badge, at the address plugins' READMEs use
+  (``api.napari-hub.org/shields/<name>``). The Worker answers the route's other
+  address, ``/api/shields/<name>``, from the same file.
 - ``_headers`` sets JSON content types and CORS. Cloudflare reads it; other
   hosts ignore it.
 - ``api/v1/`` holds one record per plugin with its facts worked out,
@@ -65,6 +68,8 @@ HEADERS = """\
 /api/v1/
   ! Content-Type
   Content-Type: text/html; charset=utf-8
+/shields/*
+  Content-Type: application/json; charset=utf-8
 """
 
 
@@ -121,10 +126,10 @@ def build_site(public_dir: Path, site_dir: Path) -> int:
     index = json.loads((public_dir / "index.json").read_text())
     for name in index:
         slug = normalize_name(name)
-        write(api_dir / "shields" / slug, text=json.dumps(shield(slug)))
+        write(site_dir / "shields" / slug, text=json.dumps(shield(slug)))
     # The Worker serves this badge for unknown plugins. A leading underscore
     # cannot clash with a plugin, since package names start alphanumeric.
-    write(api_dir / "shields" / "_unavailable", text=json.dumps(shield(None)))
+    write(site_dir / "shields" / "_unavailable", text=json.dumps(shield(None)))
 
     # One record per plugin, with the facts worked out: api/v1/.
     records.write_records(public_dir, lambda rel, **kw: write(site_dir / rel, **kw))

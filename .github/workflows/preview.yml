@@ -10,53 +10,88 @@ name: Preview
 #
 # The Worker then runs in napari's Cloudflare account. So a pull request from
 # someone without write access is previewed only once someone with it has looked at
-# its newest commit: they review it with the one word "preview" and run its Python
-# Test again. A review belongs to a commit, so the next push needs another look.
+# its changes and added the label "preview". That previews the commit there is at
+# that moment and takes the label off again, so the next push needs another look.
 #
-# (workflow_run starts from the default branch's copy of this file, so a change
-# here takes effect once it's on main.)
+# (Both start from the default branch's copy of this file, so a change here takes
+# effect once it's on main.)
 
 on:
-  # Never runs pull request code; checks the files belong to the pull request
-  # they name (see above).
+  # Neither runs pull request code; both check that the files belong to the
+  # pull request they name (see above).
   workflow_run: # zizmor: ignore[dangerous-triggers]
     workflows: [Python Test]
     types: [completed]
+  pull_request_target: # zizmor: ignore[dangerous-triggers]
+    types: [labeled]
 
 permissions: {}
 
 concurrency:
-  group: preview-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
+  group: >-
+    preview-${{ github.event.workflow_run.head_repository.full_name || github.event.pull_request.head.repo.full_name
+    }}-${{ github.event.workflow_run.head_branch || github.event.pull_request.head.ref
+    }}-${{ github.event.label.name || 'tests' }}
   cancel-in-progress: false
 
 jobs:
   preview:
     if: >-
-      github.event.workflow_run.event == 'pull_request' &&
-      github.event.workflow_run.conclusion == 'success'
+      github.event.label.name == 'preview' ||
+      (github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     permissions:
       actions: read # the Python Test run's artifact
       contents: read
       pull-requests: write # the comment
 
+    env:
+      HEAD_SHA: ${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha }}
     steps:
+      # HEAD_SHA is the commit there was when the label was added.
+      - id: tests
+        name: Find the Python Test run to preview
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LABELED_BY: ${{ github.event.label && github.event.sender.login || '' }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          if [ -z "$LABELED_BY" ]; then
+            echo "run=$RUN_ID" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          can_write() {
+            [[ "$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$1/permission" --jq .permission)" =~ ^(admin|write)$ ]]
+          }
+          can_write "$LABELED_BY" || { echo "::error::$LABELED_BY can't write here, so can't ask for a preview"; exit 1; }
+          for attempt in {1..60}; do
+            read -r run status conclusion < <(gh api \
+              "repos/$GITHUB_REPOSITORY/actions/workflows/python-test.yml/runs?head_sha=$HEAD_SHA&event=pull_request" \
+              --jq '.workflow_runs[0] | [.id // "none", .status // "missing", .conclusion // "none"] | @tsv')
+            [ "$status" = completed ] && break
+            sleep 15
+          done
+          [ "$conclusion" = success ] || { echo "::error::Python Test of $HEAD_SHA: $status, $conclusion"; exit 1; }
+          echo "run=$run" >> "$GITHUB_OUTPUT"
+
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: preview
           path: ${{ runner.temp }}/preview
-          run-id: ${{ github.event.workflow_run.id }}
+          run-id: ${{ steps.tests.outputs.run }}
           github-token: ${{ github.token }}
 
       - id: pr
         name: Check the files belong to the pull request they name
         env:
           GH_TOKEN: ${{ github.token }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          LABELED: ${{ github.event.pull_request.number }}
         run: |
           number=$(cat "$RUNNER_TEMP/preview/pr-number")
           [[ "$number" =~ ^[0-9]+$ ]] || { echo "::error::not a pull request number: $number"; exit 1; }
+          [ -z "$LABELED" ] || [ "$LABELED" = "$number" ] || { echo "::error::these are of $number, not $LABELED"; exit 1; }
           read -r head state author < <(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" \
             --jq '[.head.sha, .state, .user.login] | @tsv')
           if [ "$head" != "$HEAD_SHA" ] || [ "$state" != open ]; then
@@ -66,16 +101,12 @@ jobs:
           can_write() {
             [[ "$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$1/permission" --jq .permission)" =~ ^(admin|write)$ ]]
           }
-          # The author, then whoever reviewed this commit with "preview".
-          reviewers=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$number/reviews" --paginate --jq ".[]
-            | select(.commit_id == \"$HEAD_SHA\" and (.body | test(\"^\\\\s*preview\\\\s*$\"; \"i\"))) | .user.login")
-          for person in "$author" $reviewers; do
-            if can_write "$person"; then
-              echo "number=$number" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-          done
-          echo "::notice::no preview: $author can't write here, and nobody who can reviewed $HEAD_SHA with \"preview\""
+          # The label was added by someone who can write here, checked above.
+          if [ -z "$LABELED" ] && ! can_write "$author"; then
+            echo "::notice::no preview: $author can't write here. Look at the changes, then add the label \"preview\""
+            exit 0
+          fi
+          echo "number=$number" >> "$GITHUB_OUTPUT"
 
       # main's own copy, for wrangler and its settings.
       - if: steps.pr.outputs.number
@@ -125,7 +156,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           NUMBER: ${{ steps.pr.outputs.number }}
           URL: ${{ steps.upload.outputs.url }}
-          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
         run: |
           marker="<!-- plugin-api-preview -->"
           body="$marker
@@ -138,3 +168,11 @@ jobs:
           else
             gh api "repos/$GITHUB_REPOSITORY/issues/$NUMBER/comments" -f body="$body" > /dev/null
           fi
+
+      # So the label is only ever about the commit it was added to.
+      - if: always() && github.event.label
+        name: Take the label off
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: gh api -X DELETE "repos/$GITHUB_REPOSITORY/issues/$NUMBER/labels/preview" > /dev/null

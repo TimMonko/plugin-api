@@ -10,6 +10,8 @@
 // 3. Unknown plugins: a 404 with a JSON body (the old routes returned 500),
 //    or the "unavailable" badge for /api/shields.
 // 4. api.napari-hub.org/<path>, which has always meant /api/<path>.
+// 5. /api/shields/<name>: a badge's file is at /shields/<name>, where plugins'
+//    READMEs ask for it.
 
 const HUB_HOST = "api.napari-hub.org";
 
@@ -78,7 +80,8 @@ async function route(url, env) {
       );
     }
     const file = encodeURIComponent(normalizeName(slug));
-    const found = await getAsset(env, url, `/api/${kind}/${file}`);
+    const folder = kind === "shields" ? "/shields" : `/api/${kind}`;
+    const found = await getAsset(env, url, `${folder}/${file}`);
     if (kind === "shields") {
       return shield(env, url, found, slug);
     }
@@ -99,7 +102,7 @@ async function getAsset(env, url, path = url.pathname) {
 /** A badge whose message is the plugin name exactly as it was requested. */
 async function shield(env, url, found, slug) {
   if (!found) {
-    const unavailable = await getAsset(env, url, "/api/shields/_unavailable");
+    const unavailable = await getAsset(env, url, "/shields/_unavailable");
     if (!unavailable) return notFound(`No plugin '${slug}'`);
     return withHeaders(unavailable, JSON_HEADERS);
   }

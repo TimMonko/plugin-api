@@ -47,6 +47,11 @@ DEVELOPMENT_WORDS = {
 # How long conda-forge may lack a release and still count as current: the bot's
 # version PR needs a few days.
 CONDA_GRACE = timedelta(days=10)
+# `extra == "gui"` at the end of a marker, or Poetry's
+# `(extra == "gui" or extra == "all")`.
+MARKER_EXTRAS = re.compile(
+    r'(^| and )\(?extra == "[^"]*"( or extra == "[^"]*")*\)?$',
+)
 PYTHON_CLASSIFIER = re.compile(r"Programming Language :: Python :: (3\.\d+)")
 # What each "Operating System ::" classifier means, by how it starts.
 OPERATING_SYSTEMS = {
@@ -216,6 +221,13 @@ def _needs_extra(marker: Marker, extra: str) -> bool:
     )
 
 
+def _condition(marker: Marker) -> str:
+    """The marker without the `and extra == "..."` that building a package adds
+    to its end: 'python_version < "3.11"', or "" if that was all."""
+    condition = MARKER_EXTRAS.sub("", str(marker))
+    return str(Marker(condition)) if condition else ""
+
+
 def _for_development(extra: str) -> bool:
     words = extra.replace("pre-commit", "precommit").split("-")
     return not DEVELOPMENT_WORDS.isdisjoint(words)
@@ -233,5 +245,7 @@ def extras(meta: dict) -> list[Extra]:
             continue
         for name in wanted:
             if req.marker and _needs_extra(req.marker, name):
-                added[name].append(str(req).split(";")[0].strip())
+                condition = _condition(req.marker)
+                plain = str(req).split(";")[0].strip()
+                added[name].append(f"{plain}; {condition}" if condition else plain)
     return [Extra(name=n, requirements=added[n]) for n in wanted]
