@@ -65,6 +65,16 @@ def test_raw_html_keeps_only_the_alert_classes():
     assert 'class=""' not in html
 
 
+def test_raw_html_code_cannot_borrow_the_pages_classes():
+    html = render_readme(
+        '<pre class="highlight card"><code class="button">'
+        '<span class="k site-header">def</span> <span class="hidden">x</span>'
+        "</code></pre>\n",
+        REPO,
+    )
+    assert '<pre class="highlight"><code><span class="k">def</span> <span>x' in html
+
+
 def test_highlighted_code_keeps_its_classes():
     html = render_readme("```python\nimport napari\n```\n", REPO)
     assert '<pre class="highlight"><code class="language-python">' in html

@@ -30,6 +30,7 @@ from mdit_py_plugins.anchors import anchors_plugin
 from pygments import highlight
 from pygments.formatters import HtmlFormatter
 from pygments.lexers import PythonLexer, get_lexer_by_name
+from pygments.token import STANDARD_TYPES
 from pygments.util import ClassNotFound
 from repository import Repository
 
@@ -248,10 +249,7 @@ _README_ATTRIBUTES = {
         "loop",
         "playsinline",
     },
-    # Pygments marks tokens with classes; the code block is <pre class="highlight">.
-    "pre": {"class"},
-    "code": {"class"},
-    "span": {"class"},
+    "code": {"class"},  # only language-<name>: see resolve() below
     # Heading anchors, so a README's #section links work.
     **{f"h{level}": {"id", "align"} for level in range(1, 7)},
     # Centred logos and badges: <p align="center">, <div align="center">.
@@ -262,13 +260,18 @@ _README_ATTRIBUTES = {
     "details": {"open"},
 }
 _README_STYLES = {"text-align", "width", "height", "max-width"}
-# GitHub's alert kinds; a page styles these classes, and no others survive
-# on div and p, so raw HTML in a README can't borrow the page's classes.
+# The classes that survive: the ones we write ourselves, for GitHub's alerts and for
+# highlighted code. A README can contain HTML with any class, and must not be able to
+# borrow one the page uses for something else, such as a button. Pygments has a short
+# class per kind of token ("k", a keyword).
 _ALERT_KINDS = ("note", "tip", "important", "warning", "caution")
 _README_CLASSES = {
     "div": {"markdown-alert", *(f"markdown-alert-{kind}" for kind in _ALERT_KINDS)},
     "p": {"markdown-alert-title"},
+    "pre": {"highlight"},
+    "span": {name for name in STANDARD_TYPES.values() if name},
 }
+_CODE_LANGUAGE = re.compile(r"language-\S+$")
 # What nh3 leaves of a class attribute none of whose classes is allowed.
 _EMPTY_CLASS = re.compile(r' class=""')
 
@@ -299,6 +302,8 @@ def sanitize_readme_html(html: str, repository: Repository | None = None) -> str
             return _resolve_srcset(value, repository)
         if attribute in _URL_ATTRIBUTES:
             return resolve_readme_url(value, repository, _URL_ATTRIBUTES[attribute])
+        if tag == "code" and attribute == "class" and not _CODE_LANGUAGE.match(value):
+            return None
         return value
 
     html = nh3.clean(
