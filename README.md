@@ -34,3 +34,5 @@ npe2api commit gives the same commit IDs. npe2api stays available, archived.
 ## Code of conduct
 
 plugin-api is maintained by the [napari](https://napari.org/) community. The napari community has a [Code of Conduct](https://napari.org/dev/community/code_of_conduct.html) that should be honored by everyone who participates in the `napari` community.
+
+A line to test the pull request previews.
