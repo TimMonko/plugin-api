@@ -17,24 +17,28 @@ releases conda-forge has marked as broken (`domb-napari`).
 
 ## The job
 
-[`update.yml`](../.github/workflows/update.yml) does everything:
+[`update.yml`](../.github/workflows/update.yml) does everything, in three
+jobs, each on a machine of its own:
 
-1. check out the data repository into `public/`;
-2. get new data (see [data.md](data.md));
-3. check it with `tests/test_output.py` and `tests/test_v0.py`;
-4. commit it to the data repository, if anything changed;
-5. build the site and deploy it to Cloudflare.
+1. **Find packages**: ask BigQuery and PyPI what's new (see [data.md](data.md)).
+2. **Read manifests**, without any keys. Almost every plugin has a wheel, which is
+   only downloaded and read. About 14 have none, so theirs is built first, and
+   building runs code its author wrote. Here it can't reach a key.
+3. **Publish**: put the lists together, check them, save them to the data
+   repository, write the API's files, and deploy those to Cloudflare.
 
-If a step fails, the ones after it don't run, so bad data is never published
+The checks in the last one are `tests/test_output.py` (napari can read every manifest
+and summary, and no more than 10% of the plugins disappeared at once) and
+`tests/test_v0.py` (nothing that released napari versions rely on changed shape).
+If anything fails, what comes after it doesn't run, so bad data is never published
 and the last good files stay up.
 
 You can also start it by hand from the repository's Actions page. Tick "full" to
-ask BigQuery about every release.
+ask BigQuery about every release. Started from any branch but `main`, it saves and
+deploys nothing, so that's how to try a change to a script that gets data.
 
-On a pull request it doesn't commit or deploy. It uploads a preview to
-Cloudflare instead, if the pull request comes from this repository. Pull
-requests from forks, and Dependabot's, get no keys, so for them the job stops at
-Google's sign-in.
+Pull requests don't start it. They get the ordinary tests, which build all of the
+API's files from the current data and need no keys, so they work from a fork too.
 
 Merging a pull request doesn't deploy it: the next run does, or one you start by
 hand.
@@ -60,6 +64,7 @@ own keys runs on its own data and can't touch napari's.
 | What you see | What to do |
 |---|---|
 | "Could not fetch ... packages from PyPI" | Usually PyPI's trouble. Wait for the next run |
+| "BigQuery no longer finds ... packages", or "... plugins are gone" | Too many plugins disappeared at once. If that's real, start the job by hand and tick "fewer". Don't leave the first one for weeks: each try asks BigQuery about everything, which would use up the free limit |
 | `test_v0.py` fails | New data broke a promise to released napari versions. Find the plugin it names; don't change the test |
 | `test_output.py` fails | A manifest or summary that npe2 can't read. The message names the plugin |
 | "Permission denied (publickey)" | `DATA_DEPLOY_KEY` is missing, or its deploy key lost write access |

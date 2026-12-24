@@ -57,6 +57,8 @@
             "pypi",
             "github",
             "gitlab",
+            "codeberg",
+            "bitbucket",
             "website"
           ],
           "title": "Kind",
@@ -158,7 +160,7 @@
       "title": "Last Updated"
     },
     "authors": {
-      "description": "Author names: the author field, else the names in author_email.",
+      "description": "Author names: the ones in the author field, then any others in author_email.",
       "items": {
         "type": "string"
       },
@@ -178,7 +180,7 @@
       "title": "License"
     },
     "links": {
-      "description": "PyPI, then the repository (kind github or gitlab) if any project URL names one (a source URL first, else e.g. a bug tracker's; a monorepo package links to its folder), then the homepage if declared and not the repository.",
+      "description": "PyPI, then the repository (kind github, gitlab, codeberg or bitbucket) if any project URL names one (a source URL first, else e.g. a bug tracker's; a monorepo package links to its folder), then the homepage if declared and not the repository.",
       "items": {
         "$ref": "#/$defs/Link"
       },
@@ -325,7 +327,7 @@
           "type": "null"
         }
       ],
-      "description": "Whether conda-forge has latest_pypi (or PyPI's newer release is under 10 days old). None if the plugin isn't on conda-forge.",
+      "description": "Whether conda-forge has latest_pypi, or is less than 10 days late: counted from the first release it's missing, not the newest. None if the plugin isn't on conda-forge.",
       "title": "Conda Current"
     },
     "extras": {

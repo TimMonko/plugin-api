@@ -4,9 +4,12 @@ Moved from hub-lite (napari/hub-lite#204 and the fixes stacked on it), so the
 hub and anything else showing a README get the same HTML:
 
 - code blocks are highlighted by Pygments, escaped once, as one ``<pre>``;
-- relative links and images point at the plugin's repository (GitHub or
-  GitLab, a monorepo package's folder too), or are dropped when none is known;
-- headings get GitHub-style ids, so a README's ``#section`` links work;
+- relative links and images point at the plugin's repository (its folder in a
+  monorepo too), or are dropped when none is known;
+- headings get GitHub's ids, so a README's ``#section`` links work and can't
+  clash with the page's own ids;
+- links are ``rel="nofollow"``, as on PyPI: a plugin page is no use for pushing
+  another site up in search results;
 - the HTML is sanitized with nh3, because a README is whatever a plugin's
   author uploaded to PyPI.
 
@@ -50,6 +53,9 @@ MISSING_LEXERS = [
 # and so does very deep nesting. The longest README today is under 100,000.
 MAX_CODE = 20_000
 MAX_README = 200_000
+
+# GitHub's prefix for the ids in a README.
+ID_PREFIX = "user-content-"
 
 logger = logging.getLogger(__name__)
 
@@ -118,8 +124,9 @@ def resolve_readme_url(
     the README; on the hub it would point into the hub and 404. So a
     relative URL points at the file in the plugin's repository, and when
     no repository is known (or the URL is empty) it is dropped: a link
-    becomes its text, an image goes. Absolute URLs and in-page anchors are
-    left alone, but an image linked by its page on GitHub gets the file.
+    becomes its text, an image goes. Absolute URLs are left alone, but an
+    image linked by its page on GitHub gets the file. A link to a heading gets
+    the prefix that nh3 puts on the heading's id; "#top" is the page's top.
 
     nh3 checks an address before this changes it, not after. So whatever
     comes out is checked here again: no javascript:, however it was hidden.
@@ -130,8 +137,10 @@ def resolve_readme_url(
             if not url or repository is None:
                 return None
             url = repository.url(url, kind)
-        if url.startswith("#"):
+        if url in ("#", "#top"):
             return url
+        if url.startswith("#"):
+            return f"#{ID_PREFIX}{url[1:].removeprefix(ID_PREFIX)}"
         if urlsplit(url, scheme="https").scheme not in _SAFE_SCHEMES:
             return None
     except ValueError:  # not an address: "http://[bad"
@@ -198,8 +207,17 @@ def render_readme(
 
     The page already shows the plugin's name, which is what the title says;
     names are the plugin's. Relative links and images point into the
-    repository (see resolve_readme_url).
+    repository (see resolve_readme_url). A README that can't be rendered is
+    shown as it was written, as plain text.
     """
+    try:
+        return _render(markdown, repository, names)
+    except Exception as error:  # whatever it is, it's one plugin's README
+        logger.warning(f"README of {list(names)} shown as plain text: {error!r}")
+        return f"<pre>{escape(markdown[:MAX_README])}</pre>\n"
+
+
+def _render(markdown: str, repository: Repository | None, names: Iterable[str]) -> str:
     env: dict = {}
     tokens = md.parse(markdown[:MAX_README], env)
     title = _title(tokens, names)
@@ -269,7 +287,7 @@ def sanitize_readme_html(html: str, repository: Repository | None = None) -> str
     attribute in a README would run on its hub page. nh3 (the Rust ammonia
     sanitizer, which PyPI's readme_renderer also uses) keeps an allow-list of
     tags and attributes, removes scripts, event handlers, styles and iframes,
-    and refuses javascript: URLs. Links get rel="noopener noreferrer".
+    and refuses javascript: URLs. Links get rel="noopener noreferrer nofollow".
 
     Every URL attribute, from Markdown or raw HTML alike, goes through
     resolve_readme_url: relative ones point into the repository, or are
@@ -290,5 +308,7 @@ def sanitize_readme_html(html: str, repository: Repository | None = None) -> str
         filter_style_properties=_README_STYLES,
         allowed_classes=_README_CLASSES,
         attribute_filter=resolve,
+        id_prefix=ID_PREFIX,
+        link_rel="noopener noreferrer nofollow",
     )
     return _EMPTY_CLASS.sub("", _EMPTY_MEDIA.sub("", html))

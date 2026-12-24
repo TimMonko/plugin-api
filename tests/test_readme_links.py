@@ -24,7 +24,9 @@ NDEVIO = Repository(REPO)
         ("resources/shot.png", "raw", f"{REPO}/raw/HEAD/resources/shot.png"),
         ("https://example.org/x.png", "raw", "https://example.org/x.png"),
         ("//example.org/x.png", "raw", "//example.org/x.png"),
-        ("#usage", "blob", "#usage"),
+        ("#usage", "blob", "#user-content-usage"),
+        ("#user-content-usage", "blob", "#user-content-usage"),
+        ("#top", "blob", "#top"),
         ("mailto:someone@example.org", "blob", "mailto:someone@example.org"),
         ("data:image/png;base64,AAAA", "raw", None),  # nh3 drops these too
         ("javascript:alert(1)", "blob", None),
@@ -88,7 +90,7 @@ def test_headings_have_ids_for_in_page_links():
         "# ndevio\n\n## How ndevio handles images\n\n[jump](#how-ndevio-handles-images)\n",  # noqa: E501
         NDEVIO,
     )
-    assert '<h2 id="how-ndevio-handles-images">' in html
-    assert 'href="#how-ndevio-handles-images"' in html
+    assert '<h2 id="user-content-how-ndevio-handles-images">' in html
+    assert 'href="#user-content-how-ndevio-handles-images"' in html
     # The first heading is dropped: the page already shows the name.
     assert "<h1" not in html

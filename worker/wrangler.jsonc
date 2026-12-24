@@ -19,9 +19,8 @@
   //   { "pattern": "api.napari.org", "custom_domain": true },
   //   { "pattern": "api.napari-hub.org", "custom_domain": true }
   // ],
-  // plugin-api.<account>.workers.dev, and pr-<number>-plugin-api.<account>.workers.dev
-  // for previews uploaded from pull requests.
+  // plugin-api.<account>.workers.dev
   "workers_dev": true,
-  "preview_urls": true,
+  "preview_urls": false,
   "observability": { "enabled": true }
 }

@@ -50,6 +50,9 @@ CLASSIFIER = "Framework :: napari"
 # fail the run, rather than publish a stale index, if more packages than this
 # could not be fetched from PyPI
 MAX_STALE_FRACTION = 0.05
+# fail it as well if a full query no longer finds more packages than this: its
+# answer replaces the list, and packages don't leave BigQuery
+MAX_LOST_FRACTION = 0.05
 QUERY = """
 SELECT
   name,
@@ -128,6 +131,20 @@ def _merge(state: dict | None, found: dict[str, set[str]], since, now) -> dict:
     }
 
 
+def _check_lost(state: dict | None, found: dict[str, set[str]]) -> None:
+    """Stop if a full query misses too many of the packages known so far.
+    ALLOW_FEWER_PLUGINS accepts its answer as it is."""
+    if not state or os.getenv("ALLOW_FEWER_PLUGINS"):
+        return
+    known = state["packages"]
+    lost = sorted(known.keys() - found.keys())
+    if len(lost) > MAX_LOST_FRACTION * len(known):
+        raise RuntimeError(
+            f"BigQuery no longer finds {len(lost)} of {len(known)} packages, such "
+            f"as {', '.join(lost[:5])}; keeping the last list"
+        )
+
+
 def _worth_saving(old: dict | None, new: dict) -> bool:
     """Whether the new bigquery.json says more than a later query time."""
     if old is None or old["packages"] != new["packages"] or old["full"] != new["full"]:
@@ -145,7 +162,10 @@ def _find_by_classifier(classifier: str) -> tuple[dict[str, list[str]], dict]:
     now = datetime.now(UTC)
     since = _plan(state, now, force_full=bool(os.getenv("BIGQUERY_FULL")))
     print("BigQuery: full query" if since is None else f"BigQuery: files since {since}")
-    new_state = _merge(state, _query(classifier, since), since, now)
+    found = _query(classifier, since)
+    if since is None:
+        _check_lost(state, found)
+    new_state = _merge(state, found, since, now)
     return new_state["packages"], new_state
 
 

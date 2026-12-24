@@ -284,3 +284,36 @@ def test_an_empty_text_is_null():
     pypi = {"info": {"requires_python": "", "description_content_type": ""}}
     record = records.build_record(SUMMARY, {}, pypi, None)
     assert (record.requires_python, record.readme_content_type) == (None, None)
+
+
+def test_authors_with_and_without_an_email_are_all_kept():
+    meta = {
+        "author": "Peter S, Ada Lovelace",
+        "author_email": "Will M <w@example.org>, peter s <p@example.org>",
+    }
+    assert records._authors(meta) == ["Peter S", "Ada Lovelace", "Will M"]
+
+
+def _public_with(tmp_path, count):
+    names = [f"napari-{n}" for n in range(count)]
+    summaries = [{**SUMMARY, "name": n, "normalized_name": n} for n in names]
+    (tmp_path / "extended_summary.json").write_text(json.dumps(summaries))
+    return names
+
+
+def test_one_plugin_that_fails_does_not_stop_the_rest(tmp_path, monkeypatch, capsys):
+    names = _public_with(tmp_path, 40)
+    build = records.build_record
+    broken = set(names[:2])
+
+    def sometimes(summary, *args):
+        if summary["name"] in broken:
+            raise ValueError("odd data")
+        return build(summary, *args)
+
+    monkeypatch.setattr(records, "build_record", sometimes)
+    assert len(records.build_records(tmp_path)) == 38
+    assert "::warning::No v1 record for napari-0" in capsys.readouterr().out
+    broken.add(names[2])  # 3 of 40 is over 5%
+    with pytest.raises(RuntimeError, match="3 of 40"):
+        records.build_records(tmp_path)

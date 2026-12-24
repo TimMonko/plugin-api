@@ -160,3 +160,18 @@ def test_a_deleted_package_stays_deleted_when_pypi_cannot_be_reached(
 def test_versions_that_are_equal_keep_one_order():
     for versions in (["1", "1.0", "0.9"], ["1.0", "0.9", "1"]):
         assert bigquery._sorted_versions(versions) == ["1.0", "1", "0.9"]
+
+
+def test_a_full_query_that_loses_packages_stops_the_run(monkeypatch):
+    monkeypatch.delenv("ALLOW_FEWER_PLUGINS", raising=False)
+    state = {"packages": {f"napari-{n}": ["1.0"] for n in range(100)}}
+    found = {name: {"1.0"} for name in state["packages"]}
+    for n in range(5):
+        del found[f"napari-{n}"]
+    bigquery._check_lost(state, found)  # 5% is allowed
+    bigquery._check_lost(None, found)  # nothing to compare with
+    del found["napari-5"]
+    with pytest.raises(RuntimeError, match="6 of 100"):
+        bigquery._check_lost(state, found)
+    monkeypatch.setenv("ALLOW_FEWER_PLUGINS", "1")
+    bigquery._check_lost(state, found)

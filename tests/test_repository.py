@@ -36,20 +36,50 @@ NDEVIO = Repository("https://github.com/ndev-kit/ndevio")
         ("https://github.com/sponsors/someone", None),
         (
             "https://gitlab.com/someone/plugin",
-            Repository("https://gitlab.com/someone/plugin", gitlab=True),
+            Repository("https://gitlab.com/someone/plugin", host="gitlab"),
         ),
         (
             "https://gitlab.pasteur.fr/gletort/napari-3dtimereg/issues",
             Repository(
-                "https://gitlab.pasteur.fr/gletort/napari-3dtimereg", gitlab=True
+                "https://gitlab.pasteur.fr/gletort/napari-3dtimereg", host="gitlab"
             ),
         ),
         (
             "https://gitlab.cs.fau.de/xo04syge/mclabel/-/blob/main/README.md",
             Repository(
-                "https://gitlab.cs.fau.de/xo04syge/mclabel", "main", gitlab=True
+                "https://gitlab.cs.fau.de/xo04syge/mclabel", "main", host="gitlab"
             ),
         ),
+        # Codeberg says whether a ref is a branch; Bitbucket doesn't.
+        (
+            "https://codeberg.org/dhaase-de/napari-npifile/src/branch/main/README.md",
+            Repository(
+                "https://codeberg.org/dhaase-de/napari-npifile",
+                "branch/main",
+                host="codeberg",
+            ),
+        ),
+        (
+            "https://codeberg.org/FaureEmmanuel/MorphoDeep/issues",
+            Repository(
+                "https://codeberg.org/FaureEmmanuel/MorphoDeep", host="codeberg"
+            ),
+        ),
+        (
+            "https://bitbucket.org/koopa31/napari_svetlana/src/main/",
+            Repository(
+                "https://bitbucket.org/koopa31/napari_svetlana",
+                "main",
+                host="bitbucket",
+            ),
+        ),
+        (
+            "https://bitbucket.org/koopa31/napari-sketchpose/issues?status=new",
+            Repository(
+                "https://bitbucket.org/koopa31/napari-sketchpose", host="bitbucket"
+            ),
+        ),
+        ("https://faureemmanuel.codeberg.page/MorphoDeep/", None),
         ("https://plugin.example.org/docs", None),
         (None, None),
     ],
@@ -80,11 +110,35 @@ def test_a_folder_resolves_next_to_the_readme():
 
 
 def test_gitlab_urls():
-    gitlab = Repository("https://gitlab.com/g/p", gitlab=True)
+    gitlab = Repository("https://gitlab.com/g/p", host="gitlab")
     assert (
         gitlab.url("img/a.png", "raw") == "https://gitlab.com/g/p/-/raw/HEAD/img/a.png"
     )
     assert gitlab.url("LICENSE", "blob") == "https://gitlab.com/g/p/-/blob/HEAD/LICENSE"
+
+
+@pytest.mark.parametrize(
+    ("url", "file", "image"),
+    [
+        # Both take HEAD for the default branch, as GitHub does.
+        ("https://codeberg.org/o/r", "src/HEAD/a.md", "raw/HEAD/a.png"),
+        (
+            "https://codeberg.org/o/r/src/branch/main/pkg",
+            "src/branch/main/pkg/a.md",
+            "raw/branch/main/pkg/a.png",
+        ),
+        ("https://bitbucket.org/o/r", "src/HEAD/a.md", "raw/HEAD/a.png"),
+        (
+            "https://bitbucket.org/o/r/src/main/pkg/",
+            "src/main/pkg/a.md",
+            "raw/main/pkg/a.png",
+        ),
+    ],
+)
+def test_codeberg_and_bitbucket_urls(url, file, image):
+    repository = find_repository([url])
+    assert repository.url("a.md", "blob") == f"{repository.root}/{file}"
+    assert repository.url("a.png", "raw") == f"{repository.root}/{image}"
 
 
 @pytest.mark.parametrize(

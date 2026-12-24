@@ -66,6 +66,11 @@ answer to `bigquery.json`. Once a week it asks about everything, in case
 something was missed. That comes to roughly 50 GB a month, and the first
 1,000 GB are free.
 
+The answer to that weekly question replaces the list. If more than 5% of the
+packages are missing from it, the run fails and the old list stays, because
+packages don't normally disappear from BigQuery. To accept the shorter list, run
+it with `ALLOW_FEWER_PLUGINS=1`.
+
 To ask about everything now, run it with `BIGQUERY_FULL=1`.
 
 ## conda-forge: can it be installed with conda?

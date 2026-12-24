@@ -25,7 +25,7 @@ class Extra(BaseModel):
 class Link(BaseModel):
     label: str
     url: str
-    kind: Literal["pypi", "github", "gitlab", "website"]
+    kind: Literal["pypi", "github", "gitlab", "codeberg", "bitbucket", "website"]
 
 
 class Release(BaseModel):
@@ -64,7 +64,8 @@ class PluginCard(BaseModel):
         "pre-release's."
     )
     authors: list[str] = Field(
-        description="Author names: the author field, else the names in author_email."
+        description="Author names: the ones in the author field, then any others in "
+        "author_email."
     )
     license: str | None = Field(
         description="SPDX license expression if declared, else a short form of "
@@ -72,10 +73,10 @@ class PluginCard(BaseModel):
     )
     links: list[Link] = Field(
         description=(
-            "PyPI, then the repository (kind github or gitlab) if any project URL"
-            " names one (a source URL first, else e.g. a bug tracker's; a"
-            " monorepo package links to its folder), then the homepage if"
-            " declared and not the repository."
+            "PyPI, then the repository (kind github, gitlab, codeberg or"
+            " bitbucket) if any project URL names one (a source URL first, else"
+            " e.g. a bug tracker's; a monorepo package links to its folder), then"
+            " the homepage if declared and not the repository."
         )
     )
     plugin_types: list[Literal["reader", "writer", "widget", "sample_data", "theme"]]
@@ -123,8 +124,9 @@ class PluginCard(BaseModel):
     )
     latest_conda: str | None = Field(description="Newest release on conda-forge.")
     conda_current: bool | None = Field(
-        description="Whether conda-forge has latest_pypi (or PyPI's newer release "
-        "is under 10 days old). None if the plugin isn't on conda-forge."
+        description="Whether conda-forge has latest_pypi, or is less than 10 days "
+        "late: counted from the first release it's missing, not the newest. None if "
+        "the plugin isn't on conda-forge."
     )
     extras: list[Extra] = Field(
         description="Optional dependencies a user can install, as plugin[extra]: "

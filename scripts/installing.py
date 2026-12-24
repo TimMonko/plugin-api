@@ -38,8 +38,8 @@ DEVELOPMENT_EXTRAS = {
     "tests",
     "typing",
 }
-# A conda-forge release counts as current if PyPI's newer release is younger
-# than this: the bot's version PR needs a few days.
+# How long conda-forge may lack a release and still count as current: the bot's
+# version PR needs a few days.
 CONDA_GRACE = timedelta(days=10)
 PYTHON_CLASSIFIER = re.compile(r"Programming Language :: Python :: (3\.\d+)")
 # What each "Operating System ::" classifier means, by how it starts.
@@ -131,14 +131,23 @@ def newest(versions: list[str], stable: bool = False) -> str | None:
 
 
 def conda_current(
-    pypi: dict, latest_pypi: str | None, latest_conda: str | None, as_of: date
+    pypi: dict, pypi_versions: list[str], latest_conda: str | None, as_of: date
 ) -> bool | None:
+    """Whether conda-forge has the newest release, or has lacked one for less than
+    CONDA_GRACE. The first one it lacks counts, so a plugin that releases every
+    week can't stay current without conda-forge ever following."""
     if latest_conda is None:
         return None
-    if latest_pypi is None or Version(latest_conda) >= Version(latest_pypi):
+    has = Version(latest_conda)
+    missing = [
+        version
+        for version in pypi_versions
+        if Version(version) > has and not Version(version).is_prerelease
+    ]
+    if not missing:
         return True
-    released = upload_date(pypi, latest_pypi)
-    return released is not None and as_of - released < CONDA_GRACE
+    days = [day for version in missing if (day := upload_date(pypi, version))]
+    return bool(days) and as_of - min(days) < CONDA_GRACE
 
 
 def _allows(requires_python: SpecifierSet, python: str) -> bool:

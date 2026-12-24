@@ -121,7 +121,20 @@ def test_the_newest_stable_release_is_not_a_release_candidate():
     ],
 )
 def test_conda_current(latest_conda, as_of, current):
-    assert installing.conda_current(PYPI, "1.1", latest_conda, as_of) is current
+    versions = ["1.1", "1.0"]
+    assert installing.conda_current(PYPI, versions, latest_conda, as_of) is current
+
+
+def test_conda_current_counts_from_the_first_release_it_lacks():
+    days = {"1.3": "2026-05-29", "1.3rc1": "2026-05-01", "1.2": "2026-05-09"}
+    releases = {v: [{"upload_time": f"{day}T00:00:00"}] for v, day in days.items()}
+    pypi = {"releases": releases}
+    as_of = date(2026, 5, 30)
+    # 1.3 is a day old, but 1.2 has been missing for three weeks.
+    versions = ["1.3", "1.3rc1", "1.2"]
+    assert installing.conda_current(pypi, versions, "1.1", as_of) is False
+    # With 1.2 there, only 1.3 counts: a pre-release isn't expected.
+    assert installing.conda_current(pypi, versions, "1.2", as_of) is True
 
 
 def test_releases_have_dates_and_say_which_were_plugins():

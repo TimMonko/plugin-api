@@ -31,6 +31,9 @@ from readme import render_readme
 from repository import links, plugin_repository
 
 API_PATH = Path("api") / "v1"
+# A plugin whose record can't be made is left out until it can. More than this
+# is our mistake, so nothing is published.
+MAX_LEFT_OUT = 0.05
 
 # Short names for licences that authors paste in full: what to look for, in
 # order. GNU's text can't say "only" or "or later", so neither do we.
@@ -69,16 +72,21 @@ def write_formats(extensions: list[str]) -> list[str]:
 
 
 def _authors(meta: dict) -> list[str]:
-    if meta.get("author"):
-        names = (a.strip().strip('"').strip() for a in meta["author"].split(","))
-        return [name for name in names if name]
+    """Everyone in the author field, then everyone else in author_email. Packaging
+    tools put an author without an email in the first and one with it in the second,
+    so half the authors can be in each."""
+    named = [a.strip().strip('"') for a in (meta.get("author") or "").split(",")]
     # "Name <email>, Other <email>", where a quoted name may be a list of names;
     # bare emails aren't names.
     found = re.findall(
         r'(?:^|,)\s*("[^"]*"|[^,<>]+?)\s*<[^>]*>', meta.get("author_email") or ""
     )
-    names = (name.strip() for entry in found for name in entry.strip('"').split(","))
-    return [name for name in names if name]
+    named += [name for entry in found for name in entry.strip('"').split(",")]
+    found_once: dict[str, str] = {}
+    for name in named:
+        if name.strip():
+            found_once.setdefault(name.strip().casefold(), name.strip())
+    return list(found_once.values())
 
 
 def _license(info: dict) -> str | None:
@@ -178,7 +186,7 @@ def build_record(
         latest_pypi=latest_pypi,
         latest_conda=latest_conda,
         conda_current=conda_current(
-            pypi, latest_pypi, latest_conda, as_of or date.today()
+            pypi, pypi_versions, latest_conda, as_of or date.today()
         ),
         extras=extras(meta or info),
         conda_feedstock=feedstock.get("name"),
@@ -208,26 +216,38 @@ def _read(path: Path) -> dict:
 
 
 def build_records(public_dir: Path) -> list[PluginRecord]:
-    """A record for every plugin in extended_summary.json, sorted by name."""
+    """A record for every plugin in extended_summary.json, sorted by name. One that
+    can't be made is left out with a warning, unless there are many."""
     summaries = json.loads((public_dir / "extended_summary.json").read_text())
     conda = _read(public_dir / "conda.json")
     feedstocks = _read(public_dir / "feedstocks.json").get("packages") or {}
     python_releases = _read(public_dir / "python-releases.json")
     records = []
+    left_out = []
     for summary in summaries:
         name = summary.setdefault(
             "normalized_name", re.sub(r"[-_.]+", "-", summary["name"]).lower()
         )
-        records.append(
-            build_record(
-                summary,
-                _read(public_dir / "manifest" / f"{name}.json"),
-                _read(public_dir / "pypi" / f"{name}.json"),
-                conda.get(name),
-                _read(public_dir / "conda" / f"{name}.json"),
-                feedstocks.get(name),
-                python_releases,
+        try:
+            records.append(
+                build_record(
+                    summary,
+                    _read(public_dir / "manifest" / f"{name}.json"),
+                    _read(public_dir / "pypi" / f"{name}.json"),
+                    conda.get(name),
+                    _read(public_dir / "conda" / f"{name}.json"),
+                    feedstocks.get(name),
+                    python_releases,
+                )
             )
+        except Exception as error:  # whatever it is, the other plugins are fine
+            left_out.append(name)
+            # shown on the run's page on GitHub
+            print(f"::warning::No v1 record for {name}: {error!r}")
+    if len(left_out) > MAX_LEFT_OUT * len(summaries):
+        raise RuntimeError(
+            f"No v1 record for {len(left_out)} of {len(summaries)} plugins, such as "
+            f"{', '.join(left_out[:5])}"
         )
     return sorted(records, key=lambda r: r.name)
 

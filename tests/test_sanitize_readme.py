@@ -73,8 +73,8 @@ def test_highlighted_code_keeps_its_classes():
 
 def test_heading_anchors_survive():
     html = render_readme("# name\n\n## Usage\n\n[go](#usage)\n", REPO)
-    assert '<h2 id="usage">' in html
-    assert 'href="#usage"' in html
+    assert '<h2 id="user-content-usage">' in html
+    assert 'href="#user-content-usage"' in html
 
 
 @pytest.mark.parametrize(
@@ -135,7 +135,29 @@ def test_videos_play_but_cannot_run_code():
 
 def test_links_open_without_giving_the_page_away():
     html = render_readme("[docs](https://example.org)\n", REPO)
-    assert 'rel="noopener noreferrer"' in html
+    assert 'rel="noopener noreferrer nofollow"' in html
+
+
+def test_a_readme_cannot_set_its_own_rel():
+    html = render_readme('<a href="https://example.org" rel="follow">x</a>\n', REPO)
+    assert html.count("rel=") == 1
+    assert 'rel="noopener noreferrer nofollow"' in html
+
+
+def test_heading_ids_cannot_clash_with_the_pages_own():
+    html = render_readme("## About\n\n## About\n\n[a](#about) [b](#about-1)\n", REPO)
+    assert '<h2 id="user-content-about">' in html
+    assert '<h2 id="user-content-about-1">' in html
+    assert 'href="#user-content-about-1"' in html
+
+
+def test_a_readme_that_cannot_be_rendered_is_plain_text(monkeypatch):
+    def fail(*args, **kwargs):
+        raise RuntimeError("no")
+
+    monkeypatch.setattr("readme.md.parse", fail)
+    html = render_readme("# Foo\n<script>alert(1)</script>\n", REPO)
+    assert html == "<pre># Foo\n&lt;script&gt;alert(1)&lt;/script&gt;\n</pre>\n"
 
 
 @pytest.mark.parametrize(
