@@ -18,10 +18,8 @@ on:
     # GitHub starts scheduled runs late.
     - cron: 23 */4 * * *
 
-# It takes three jobs, because most plugins are only downloaded, but one without a
-# wheel has to be built, which runs whatever code its author wrote. That happens
-# in a job of its own that has no secrets. No job uses a cache: that job could
-# leave something in it for the others.
+# It takes three jobs, so that each one only has the keys it needs. They hand
+# their files on as artifacts, and none of them uses a cache.
 #
 # Started by hand from another branch, it does everything except saving and
 # deploying. Pull requests don't start it: python-test.yml checks those, with
@@ -87,7 +85,7 @@ jobs:
           retention-days: 1
 
   manifests:
-    name: Read manifests (no secrets)
+    name: Read manifests
     needs: packages
     runs-on: ubuntu-latest
 

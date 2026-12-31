@@ -18,12 +18,10 @@ releases conda-forge has marked as broken (`domb-napari`).
 ## The job
 
 [`update.yml`](../.github/workflows/update.yml) does everything, in three
-jobs, each on a machine of its own:
+jobs, each with only the keys it needs:
 
 1. **Find packages**: ask BigQuery and PyPI what's new (see [data.md](data.md)).
-2. **Read manifests**, without any keys. Almost every plugin has a wheel, which is
-   only downloaded and read. About 14 have none, so theirs is built first, and
-   building runs code its author wrote. Here it can't reach a key.
+2. **Read manifests**: ask npe2 what each new or updated plugin adds to napari.
 3. **Publish**: put the lists together, check them, save them to the data
    repository, write the API's files, and deploy those to Cloudflare.
 
