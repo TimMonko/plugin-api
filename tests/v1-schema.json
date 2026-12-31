@@ -91,7 +91,7 @@
           "type": "boolean"
         },
         "napari": {
-          "description": "Whether it is in pypi_versions: it has the napari classifier.",
+          "description": "Whether it is in pypi_versions: it has the napari classifier and isn't yanked.",
           "title": "Napari",
           "type": "boolean"
         }

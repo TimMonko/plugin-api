@@ -282,6 +282,15 @@ def test_the_repository_is_not_listed_again_as_the_website(homepage):
     assert [link.kind for link in found] == ["pypi", "github"]
 
 
+@pytest.mark.parametrize(
+    "homepage",
+    ["www.foo.org", "javascript:alert(1)", "https://", "https://[foo", "UNKNOWN"],
+)
+def test_a_homepage_that_is_no_web_address_is_left_out(homepage):
+    info = {"project_urls": {"Homepage": homepage}}
+    assert [link.kind for link in links("foo", info, None)] == ["pypi"]
+
+
 def test_websites_and_groups_on_gitlab_are_not_repositories():
     assert find_repository(["https://ada.gitlab.io/plugin/docs"]) is None
     assert find_repository(["https://gitlab.com/groups/foo/bar"]) is None

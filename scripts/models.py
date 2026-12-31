@@ -36,7 +36,8 @@ class Release(BaseModel):
     uploaded: datetime = Field(description="Upload time of its first file, UTC.")
     yanked: bool = Field(description="Whether every file of it is yanked.")
     napari: bool = Field(
-        description="Whether it is in pypi_versions: it has the napari classifier."
+        description="Whether it is in pypi_versions: it has the napari classifier "
+        "and isn't yanked."
     )
 
 

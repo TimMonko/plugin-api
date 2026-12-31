@@ -116,7 +116,7 @@ room, so a run can be late, or be skipped.
 | GitHub, for every plugin | once a day |
 | BigQuery and anaconda.org, everything | once a week |
 
-A run that finds nothing new commits nothing.
+A run that finds nothing new usually commits nothing.
 
 ## Feedstocks: who maintains the conda-forge package?
 

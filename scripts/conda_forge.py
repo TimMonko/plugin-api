@@ -183,8 +183,9 @@ def fetch(pypi_names: list[str], public: Path) -> dict[str, dict]:
         try:
             print(f"conda {name} changed: fetching")
             return pypi, anaconda_org(name, hashes[name])
-        except (FetchError, FileNotFoundError) as e:
-            print(f"  ⚠️ {e}; keeping the last run's copy", file=sys.stderr)
+        # ValueError: an answer that isn't JSON, such as an error page.
+        except (FetchError, FileNotFoundError, ValueError) as e:
+            print(f"  ⚠️ {name}: {e}; keeping the last run's copy", file=sys.stderr)
             failed.add(name)
             return pypi, json.loads(saved.read_text()) if saved.exists() else {}
 

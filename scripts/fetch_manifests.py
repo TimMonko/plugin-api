@@ -33,7 +33,9 @@ def _latest_non_pre_release(versions: list[str]) -> str:
 def _current_manifest_is_valid(name: str, version: str) -> bool:
     print(f"Checking {name} is valid?")
     try:
-        existing_manifest = json.loads((MANIFEST_DIR / f"{name}.json").read_text())
+        existing_manifest = json.loads(
+            (MANIFEST_DIR / f"{name}.json").read_text(encoding="utf-8")
+        )
         print(f"{name} manifest valid.")
         return existing_manifest["package_metadata"]["version"] == version
     except Exception:
@@ -62,7 +64,8 @@ def _try_fetch_and_write_manifest(
         print(f"Fetched manifest for {normalized_name}")
         (MANIFEST_DIR / f"{normalized_name}.json").write_text(
             # npe2 is using Pydantic v1, which doesn't support `model_dump_json`
-            mf.json(exclude=set(), indent=2)
+            mf.json(exclude=set(), indent=2),
+            encoding="utf-8",
         )
         print(f"Manifest {normalized_name} written successfully.")
     except Exception as exc:

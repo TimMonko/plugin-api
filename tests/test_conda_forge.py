@@ -76,6 +76,15 @@ def test_only_changed_packages_are_fetched_again(remote, tmp_path):
     assert len(calls) == 2
 
 
+def test_an_answer_that_is_not_json_keeps_the_old_copy(remote, tmp_path, monkeypatch):
+    (tmp_path / "conda").mkdir()
+    saved = tmp_path / "conda" / "napari-foo.json"
+    saved.write_text(json.dumps(ANACONDA))
+    monkeypatch.setattr(conda_forge, "get", lambda url: b"<html>Bad gateway</html>")
+    data = conda_forge.fetch(["napari-foo"], tmp_path)
+    assert data["napari-foo"] == ANACONDA
+
+
 def test_a_failed_fetch_keeps_the_old_copy_and_tries_again(
     remote, tmp_path, monkeypatch
 ):

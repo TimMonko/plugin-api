@@ -273,7 +273,8 @@ _README_CLASSES = {
 }
 _CODE_LANGUAGE = re.compile(r"language-\S+$")
 # What nh3 leaves of a class attribute none of whose classes is allowed.
-_EMPTY_CLASS = re.compile(r' class=""')
+# Only inside a tag: the same text can be in a README's code.
+_EMPTY_CLASS = re.compile(r'(<[^<>]*?) class=""')
 
 
 # Attributes that hold a URL, and whether it is a page (blob) or a file (raw).
@@ -316,4 +317,4 @@ def sanitize_readme_html(html: str, repository: Repository | None = None) -> str
         id_prefix=ID_PREFIX,
         link_rel="noopener noreferrer nofollow",
     )
-    return _EMPTY_CLASS.sub("", _EMPTY_MEDIA.sub("", html))
+    return _EMPTY_CLASS.sub(r"\1", _EMPTY_MEDIA.sub("", html))

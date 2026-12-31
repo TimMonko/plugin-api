@@ -59,8 +59,8 @@ jobs:
         run: |
           number=$(cat "$RUNNER_TEMP/preview/pr-number")
           [[ "$number" =~ ^[0-9]+$ ]] || { echo "::error::not a pull request number: $number"; exit 1; }
-          read -r head state author < <(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" \
-            --jq '[.head.sha, .state, .user.login] | @tsv')
+          read -r head state author owner < <(gh api "repos/$GITHUB_REPOSITORY/pulls/$number" \
+            --jq '[.head.sha, .state, .user.login, (.head.user.login // "")] | @tsv')
           if [ "$head" != "$HEAD_SHA" ] || [ "$state" != open ]; then
             echo "::notice::pull request $number is now at $head ($state); these files are of $HEAD_SHA"
             exit 0
@@ -75,11 +75,13 @@ jobs:
             | select(.event == "labeled" and .label.name == "preview")
             | [.actor.login, (.created_at | fromdate)] | @tsv' | tail -1) || true
           delay=$(($(date -d "$RUN_CREATED" +%s) - ${labeled:-0}))
-          if can_write "$author" ||
+          # The author's own branch, or one in this repository: on anyone else's fork,
+          # someone who can't write here could push after a maintainer opened it.
+          if { can_write "$author" && [[ "$owner" == "$author" || "$owner" == "$GITHUB_REPOSITORY_OWNER" ]]; } ||
             { [ "$labeler" = "$RUN_ACTOR" ] && [ "${delay#-}" -le 120 ] && can_write "$labeler"; }; then
             echo "number=$number" >> "$GITHUB_OUTPUT"
           else
-            echo "::notice::no preview: $author can't write here. Look at the changes, then add the label \"preview\""
+            echo "::notice::no preview: not a branch of someone who can write here. Look at the changes, then add the label \"preview\""
           fi
 
       # main's own copy, for wrangler and its settings.

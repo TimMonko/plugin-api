@@ -47,8 +47,8 @@ from the current data, which needs no keys, and then
 [`preview.yml`](../.github/workflows/preview.yml) puts those on Cloudflare at an
 address of their own and links it in a comment. The live API isn't touched.
 
-If the author can write to this repository, that happens by itself. For anyone else,
-and for Dependabot, someone who can has to look first, because the pull request's
+If the author can write to this repository, and the branch is here or on their own
+fork, that happens by itself. For anyone else, and for Dependabot, someone who can has to look first, because the pull request's
 Worker will run in napari's Cloudflare account: read the changes, then add the label
 `preview`. That runs the tests again, previews that commit and takes the label off, so
 each new push needs another look. The repository needs a label with that name.
@@ -67,7 +67,9 @@ The job needs four secrets, set under Settings → Secrets and variables → Act
 | `CLOUDFLARE_API_TOKEN` | Deploying, and previews | napari's Cloudflare account, from the "Edit Cloudflare Workers" template |
 | `CLOUDFLARE_ACCOUNT_ID` | Saying which account | The same account's overview page |
 
-GitHub's data is read with the token every run already has.
+A fifth, `CODECOV_API_TOKEN`, is optional: plugins' test coverage is public, so
+it's read without the token too. GitHub's data is read with the token every run
+already has.
 
 A copy of this repository uses its owner's `plugin-api-data`, so a fork with its
 own keys runs on its own data and can't touch napari's.

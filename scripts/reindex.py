@@ -1,6 +1,6 @@
 """Build the indexes from the manifests, then add conda-forge and GitHub facts.
 
-Runs after scripts/bigquery.py and scripts/fetch_manifests.py in the daily job.
+Runs after scripts/bigquery.py and scripts/fetch_manifests.py in the update job.
 conda-forge comes from scripts/conda_forge.py (sharded repodata, anaconda.org
 only for packages that changed).
 """
@@ -76,7 +76,7 @@ if __name__ == "__main__":
             print(f"❌ {normalized_name} - no manifest found.")
             continue
 
-        with manifest_file.open() as f:
+        with manifest_file.open(encoding="utf-8") as f:
             data = json.load(f)
 
         if data.get("visibility", "public") != "public":

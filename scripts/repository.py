@@ -166,8 +166,17 @@ def _plain(url: str) -> str:
     return url.partition("#")[0].rstrip("/").removesuffix(".git").lower()
 
 
+def _is_web_address(url: str) -> bool:
+    """Whether a page can link to it. PyPI passes on what the author typed."""
+    try:
+        parts = urlsplit(url)
+        return parts.scheme in ("http", "https") and bool(parts.hostname)
+    except ValueError:
+        return False
+
+
 def links(name: str, info: dict, repository: Repository | None) -> list[Link]:
-    """PyPI, the repository, and the homepage."""
+    """PyPI, the repository, and the homepage if it's a web address."""
     found = [Link(label="PyPI", url=f"https://pypi.org/project/{name}/", kind="pypi")]
     same: set[str] = set()
     if repository:
@@ -184,6 +193,6 @@ def links(name: str, info: dict, repository: Repository | None) -> list[Link]:
     )
     # Not when it is the repository (a monorepo package links to its folder,
     # and its homepage is often the repository's root).
-    if website and _plain(website) not in same:
+    if website and _is_web_address(website) and _plain(website) not in same:
         found.append(Link(label="Website", url=website, kind="website"))
     return found

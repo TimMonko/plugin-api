@@ -40,6 +40,8 @@ jobs:
   packages:
     name: Find packages
     runs-on: ubuntu-latest
+    outputs:
+      artifact: ${{ steps.upload.outputs.artifact-id }}
 
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -73,7 +75,8 @@ jobs:
           BIGQUERY_FULL: ${{ inputs.full && '1' || '' }}
           ALLOW_FEWER_PLUGINS: ${{ inputs.fewer && '1' || '' }}
 
-      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - id: upload
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: packages
           path: |
@@ -102,7 +105,7 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: packages
+          artifact-ids: ${{ needs.packages.outputs.artifact }}
           path: public
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
@@ -144,9 +147,16 @@ jobs:
           path: public
           ssh-key: ${{ secrets.DATA_DEPLOY_KEY }}
 
+      # By its id: a later job can replace an artifact, but not keep its id.
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          path: fetched
+          artifact-ids: ${{ needs.packages.outputs.artifact }}
+          path: fetched/packages
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: manifests
+          path: fetched/manifests
 
       # Plugins' code may have changed what the other jobs left here, so only the
       # JSON files we expect are copied: no links, and nothing into public/.git.
@@ -183,7 +193,7 @@ jobs:
       # Invalid data is never committed or deployed.
       - name: Validate the data
         run: |
-          python -m pytest tests/test_output.py tests/test_v0.py -q
+          python -m pytest tests/test_output.py tests/test_v0.py tests/test_sanitize_readme.py -q
         env:
           ALLOW_FEWER_PLUGINS: ${{ inputs.fewer && '1' || '' }}
 

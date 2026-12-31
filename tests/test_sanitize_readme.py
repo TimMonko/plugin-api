@@ -65,6 +65,10 @@ def test_raw_html_keeps_only_the_alert_classes():
     assert 'class=""' not in html
 
 
+def test_an_empty_class_in_code_is_kept():
+    assert 'class=""' in render_readme('`<div class="">`\n', REPO)
+
+
 def test_raw_html_code_cannot_borrow_the_pages_classes():
     html = render_readme(
         '<pre class="highlight card"><code class="button">'
